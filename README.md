@@ -1,1 +1,33 @@
-# logiciel-amenagement-interieur
+# Atelier d'aménagement
+
+Logiciel d'aménagement intérieur : plan 2D, vue 3D, bibliothèque de mobilier et chiffrage en direct. Il fonctionne dans le navigateur, sans compte ni serveur ; les projets restent sur l'appareil.
+
+## Lancer
+
+Ouvrir `index.html` dans un navigateur, ou `npm start` puis http://localhost:8080. Aucune installation. Tests des calculs : `npm test` (Node 22).
+
+## Fonctions
+
+- **Plan** : pièces rectangulaires ou libres, murs et angles déplaçables, portes et fenêtres, cotes, mesure, aimantation aux murs et aux meubles, annulation.
+- **Contrôles** : chevauchements, meuble qui traverse un mur ou gêne une porte, hauteur sous plafond.
+- **Ameublement automatique** selon le type de pièce.
+- **3D** : volumes aux dimensions du plan, meubles déplaçables.
+- **Budget** : fournitures, revêtements (métrés, chutes, conditionnements entiers), pose, remises par article, fournisseur ou globale, TVA, honoraires, aléas, livraison. Estimation imprimable et liste d'achats CSV.
+- **Fournisseurs** : import CSV avec détection des colonnes, mise à jour des prix par réimport, saisie manuelle.
+
+## À savoir sur les prix
+
+La bibliothèque livrée est **générique et ses prix, pose comprise, sont des ordres de grandeur** : ils ne viennent d'aucune enseigne. Les prix réels s'obtiennent en important un tarif fournisseur ou un flux d'affiliation, ou en saisissant le produit. L'interface distingue toujours prix indicatif, prix catalogue (daté) et prix saisi.
+
+Les prix produits sont stockés TTC à 20 %, la pose en HT. Changer le taux de TVA recalcule le TTC à partir du HT.
+
+## Code
+
+| Fichier | Rôle |
+| --- | --- |
+| `js/catalog.js` | Bibliothèque générique et revêtements |
+| `js/model.js` | Géométrie, contrôles, placement, chiffrage |
+| `js/import.js` | Lecture des catalogues CSV |
+| `js/symbols.js`, `js/plan.js` | Dessin et édition 2D |
+| `js/view3d.js` | Vue 3D (three.js, dans `vendor/`) |
+| `js/panels.js`, `js/app.js` | Interface, historique, enregistrement |
