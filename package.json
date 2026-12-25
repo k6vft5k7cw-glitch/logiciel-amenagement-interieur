@@ -3,5 +3,5 @@
   "version": "1.0.0",
   "private": true,
   "description": "Plan 2D/3D, bibliothèque de mobilier et chiffrage pour l'aménagement intérieur",
-  "scripts": { "test": "node --test tests/*.test.js", "start": "python3 -m http.server 8080" }
+  "scripts": { "test": "node --test tests/*.test.js", "site": "node scripts/site.mjs", "start": "python3 -m http.server 8080" }
 }

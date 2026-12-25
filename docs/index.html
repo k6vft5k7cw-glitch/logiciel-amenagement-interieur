@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atelier d'aménagement</title>
+<meta name="description" content="Dessinez vos pièces, meublez-les, visitez-les en 3D et suivez le prix en direct. Gratuit, en français, sans compte ni installation.">
+<meta property="og:title" content="Atelier d'aménagement">
+<meta property="og:description" content="Dessinez vos pièces, meublez-les, visitez-les en 3D et suivez le prix en direct.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://k6vft5k7cw-glitch.github.io/logiciel-amenagement-interieur/apercu.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23231a2c'/%3E%3Cpath d='M6 6h12v12H6zM12 6v7H6' fill='none' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&display=swap">
+<style>
+:root{--bg:#eceaf0;--card:#fff;--ink:#231a2c;--mute:#655d6e;--line:#d8d4de;--acc:#c43c22}
+@media(prefers-color-scheme:dark){:root{--bg:#1a1420;--card:#261e2e;--ink:#f1edf5;--mute:#b0a7ba;--line:#3b3145}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Instrument Sans",system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:56px 20px 64px}
+h1,h2{font-family:"Instrument Serif",Georgia,serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(42px,8vw,76px)}
+h2{font-size:32px;margin-bottom:14px}
+.lead{max-width:36em;margin:18px 0 28px;font-size:19px;color:var(--mute)}
+.acts{display:flex;flex-wrap:wrap;gap:12px}
+.btn{padding:14px 24px;border-radius:99px;background:var(--card);color:var(--ink);font-weight:600;text-decoration:none}
+.btn.pri{background:var(--acc);color:#fff}
+.btn:hover{filter:brightness(.95)}
+a:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+img{display:block;width:100%;height:auto;border-radius:22px}
+.hero{margin:44px 0 64px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:64px}
+figure{margin:0}figcaption{margin-top:10px;color:var(--mute)}
+dl{display:grid;grid-template-columns:11em 1fr;margin:0 0 64px;border-top:1px solid var(--line)}
+dt,dd{margin:0;padding:14px 0;border-bottom:1px solid var(--line)}
+dt{font-weight:600}dd{color:var(--mute)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.cols p,ol{margin:0;color:var(--mute)}ol{padding-left:1.2em}li{margin-bottom:6px}
+@media(max-width:700px){main{padding-top:36px}.two,.cols{grid-template-columns:1fr}dl{grid-template-columns:1fr}dt{border:0;padding-bottom:0}dd{padding-top:2px}.btn{flex:1 1 100%;text-align:center}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Atelier d'aménagement</h1>
+  <p class="lead">Dessinez vos pièces, meublez-les, visitez-les en 3D et suivez le prix en direct. Gratuit, sans compte ni installation, sur ordinateur comme sur téléphone.</p>
+  <div class="acts">
+    <a class="btn pri" href="app.html">Utiliser en ligne</a>
+    <a class="btn" href="Atelier-amenagement.zip" download>Télécharger pour Windows, Mac, Linux (.zip)</a>
+  </div>
+  <img class="hero" src="apercu.jpg" width="1600" height="983" alt="Un appartement de deux pièces meublé, vu en 3D, avec la bibliothèque de meubles et le budget">
+  <div class="two">
+    <figure><img src="visite.jpg" width="1100" height="844" loading="lazy" alt="Le séjour vu à hauteur d'œil"><figcaption>La visite à hauteur d'œil, pièce par pièce.</figcaption></figure>
+    <figure><img src="soir.jpg" width="1100" height="844" loading="lazy" alt="L'appartement éclairé le soir"><figcaption>La même maquette, lampes allumées le soir.</figcaption></figure>
+  </div>
+  <dl>
+    <dt>Plan</dt><dd>Pièces de toutes les formes, cloisons, portes et fenêtres, cotes en direct. Le logiciel signale ce qui se chevauche ou bloque un passage.</dd>
+    <dt>Ameublement</dt><dd>Donnez les dimensions d'une pièce : elle peut se meubler toute seule, puis vous ajustez.</dd>
+    <dt>Budget</dt><dd>Meubles, sols, peinture, pose, TVA et vos propres postes de travaux. Estimation imprimable et liste d'achats.</dd>
+    <dt>Fournisseurs</dt><dd>Importez un catalogue Excel ou CSV, ou saisissez les produits trouvés en magasin.</dd>
+  </dl>
+  <div class="cols">
+    <section><h2>Installer la version téléchargée</h2><ol><li>Ouvrez le fichier .zip et extrayez son contenu.</li><li>Double-cliquez sur « Atelier-amenagement.html ».</li><li>Il s'ouvre dans votre navigateur et fonctionne hors ligne.</li></ol></section>
+    <section><h2>Prix et confidentialité</h2><p>Les prix de la bibliothèque sont indicatifs et ne viennent d'aucune enseigne : remplacez-les par les vrais avant d'acheter. Vos projets restent sur votre appareil, ils ne sont envoyés nulle part. Exportez-les pour les conserver.</p></section>
+  </div>
+</main>
+</body>
+</html>

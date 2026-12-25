@@ -1,7 +1,7 @@
 /* Atelier de rendu : matières, mobilier 3D, vignettes et vues de dessus. Partagé par la 3D, le plan et la bibliothèque. */
 const Kit = (() => {
   let ready, ok = false;
-  const load = () => ready ??= new Promise((y, n) => { const s = document.createElement('script'); s.src = 'vendor/three.min.js'; s.onload = y; s.onerror = n; document.head.append(s); }).then(() => { ok = true; });
+  const load = () => ready ??= new Promise((y, n) => { if (window.THREE) return y(); const s = document.createElement('script'); s.src = 'vendor/three.min.js'; s.onload = y; s.onerror = n; document.head.append(s); }).then(() => { ok = true; });
   const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 

@@ -2,7 +2,16 @@
 
 Logiciel d'aménagement intérieur : plan 2D, vue 3D, bibliothèque de mobilier et chiffrage en direct. Il fonctionne dans le navigateur, sans compte ni serveur ; les projets restent sur l'appareil.
 
-## Lancer
+## Utiliser
+
+- **En ligne** : https://k6vft5k7cw-glitch.github.io/logiciel-amenagement-interieur/ (une fois GitHub Pages activé, voir plus bas).
+- **Hors ligne** : [télécharger le .zip](https://github.com/k6vft5k7cw-glitch/logiciel-amenagement-interieur/raw/main/docs/Atelier-amenagement.zip), l'extraire, puis double-cliquer sur `Atelier-amenagement.html`.
+
+## Site public
+
+Le dossier `docs/` contient la page d'accueil, l'application en un seul fichier (`app.html`) et le .zip. Pour l'activer : **Settings → Pages → Deploy from a branch → `main`, dossier `/docs` → Save**. Après une modification du code, `npm run site` reconstruit l'application et le .zip.
+
+## Lancer depuis le code
 
 Ouvrir `index.html` dans un navigateur, ou `npm start` puis http://localhost:8080. Aucune installation. Tests des calculs : `npm test` (Node 22).
 
