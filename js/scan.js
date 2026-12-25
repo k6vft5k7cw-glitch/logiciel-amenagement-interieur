@@ -1,0 +1,163 @@
+/* Plan importé : photo, image ou PDF, recadré et redressé, mis à l'échelle, puis posé sous le plan pour y retrouver ou y tracer les pièces.
+   Le projet ne garde que la position (st.bg) ; l'image elle-même est dans la base du navigateur (App.images). */
+const Scan = (() => {
+  const {$, esc, nb} = UI, coarse = matchMedia('(pointer:coarse)'), small = matchMedia('(max-width:900px),(max-height:500px)'), num = v => parseFloat(String(v).replace(/\s/g, '').replace(',', '.'));
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); return [c, x]; };
+  const picture = src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(Error('image illisible')); i.src = src; });
+  const dataURL = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsDataURL(f); });
+  const pause = () => new Promise(ok => setTimeout(ok, 30));
+  const KIND = /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif|pdf)$/i, isPlan = f => /^image\/(?!svg)|^application\/pdf/.test(f.type) || KIND.test(f.name);
+  let job = 0;                                                    // un seul import à la fois : le dernier demandé l'emporte
+
+  /* ---------- lecture du fichier ---------- */
+  let pdf; const script = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(Error('lecteur')); }; document.head.append(s); });
+  const loadPdf = () => pdf ??= (async () => { if (!window.pdfjsLib) await script('vendor/pdf.min.js'); if (!window.pdfjsWorker) await script('vendor/pdf.worker.min.js'); return window.pdfjsLib; })().catch(e => { pdf = null; throw e; });
+  /* zone : [x, y, largeur, hauteur] en parts de la page, dessinée à pleine finesse */
+  async function page(doc, n, [zx, zy, zw, zh] = [0, 0, 1, 1]) {
+    const p = await doc.getPage(n), v = p.getViewport({scale: 1}), k = 2400 / Math.max(v.width * zw, v.height * zh), V = p.getViewport({scale: k, offsetX: -zx * v.width * k, offsetY: -zy * v.height * k}), [c, x] = canvas(Math.round(v.width * zw * k), Math.round(v.height * zh * k)); await p.render({canvasContext: x, viewport: V}).promise; return c;
+  }
+  async function shot(f) {                                        // image, ramenée à 2 400 points au plus
+    const i = await picture(await dataURL(f)), k = Math.min(1, 2400 / Math.max(i.naturalWidth, i.naturalHeight)), [c, x] = canvas(Math.max(1, Math.round(i.naturalWidth * k)), Math.max(1, Math.round(i.naturalHeight * k))); x.drawImage(i, 0, 0, c.width, c.height); return c;
+  }
+  async function take(f) {
+    const id = ++job, isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name); if (f.size > 8e7) return App.toast('Ce fichier dépasse 80 Mo : enregistrez-le en plus petit et réessayez.');
+    UI.open('<h2>Ouverture du plan…</h2><p class="mute">Quelques secondes.</p>'); await pause();
+    try {
+      if (!isPdf) { const c = await shot(f); if (id === job) crop({c, photo: true}); return; }
+      let lib; try { lib = await loadPdf(); } catch { throw Error('Le lecteur de PDF n’a pas pu se charger. Faites une capture d’écran du plan et importez l’image.'); }
+      let doc; try { doc = await lib.getDocument({data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false, disableFontFace: false}).promise; } catch (e) { throw Error(e?.name === 'PasswordException' ? 'Ce PDF est protégé par un mot de passe.' : 'Ce PDF est illisible.'); }
+      const c = await page(doc, 1); if (id === job) crop({c, doc, n: 1});
+    } catch (e) { if (id !== job) return; UI.close(); App.toast(/^(Le lecteur|Ce PDF)/.test(e?.message) ? e.message : /heic|heif/i.test(f.name + f.type) ? 'Ce navigateur ne lit pas les photos HEIC : convertissez-la en JPEG, ou faites une capture d’écran.' : 'Cette image n’a pas pu être lue.'); }
+  }
+
+  /* ---------- image à points déplaçables, avec loupe ---------- */
+  function board(el, c, pts, draw, moved, tall = 52) {
+    const W = c.width, H = c.height, src = c.toDataURL('image/jpeg', .85), box = document.createElement('div'); box.className = 'board';
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="aspect-ratio:${W}/${H};width:min(100%,calc(${tall}dvh * ${W / H}))"><image href="${src}" width="${W}" height="${H}"/><g></g></svg><div class="loupe" hidden><svg><image href="${src}" width="${W}" height="${H}"/><g></g></svg></div>`;
+    el.replaceChildren(box); const [svg, lens] = box.querySelectorAll('svg'), over = svg.querySelector('g'), lover = lens.querySelector('g'), L = box.querySelector('.loupe'); let on = null, off = [0, 0];
+    const px = () => W / (svg.getBoundingClientRect().width || 1), at = e => { const b = svg.getBoundingClientRect(); return [(e.clientX - b.left) * W / b.width, (e.clientY - b.top) * H / b.height]; };
+    const paint = () => {
+      const u = px(); over.innerHTML = draw(u) + pts.map((p, i) => `<g data-p="${i}" tabindex="0" role="slider" aria-label="Point ${i + 1}" aria-valuetext="${Math.round(p[0])}, ${Math.round(p[1])}"><circle cx="${p[0]}" cy="${p[1]}" r="${24 * u}" class="hit"/><circle cx="${p[0]}" cy="${p[1]}" r="${10 * u}" class="pt"/><circle cx="${p[0]}" cy="${p[1]}" r="${1.6 * u}" class="dot1"/></g>`).join('');
+      L.hidden = on == null; if (on == null) return; const p = pts[on], z = 34 * u, b = svg.getBoundingClientRect(); L.classList.toggle('r', p[0] / W < .5 && p[1] < 150 * u && b.width > 260); lens.setAttribute('viewBox', `${p[0] - z} ${p[1] - z} ${2 * z} ${2 * z}`); lover.innerHTML = draw(u / 2.4) + `<path d="M${p[0] - z} ${p[1]}H${p[0] - 4 * u}M${p[0] + 4 * u} ${p[1]}H${p[0] + z}M${p[0]} ${p[1] - z}V${p[1] - 4 * u}M${p[0]} ${p[1] + 4 * u}V${p[1] + z}" class="aim" stroke-width="${.8 * u}"/>`;
+    };
+    const put = (i, p) => { pts[i] = [M.clamp(p[0], 0, W), M.clamp(p[1], 0, H)]; paint(); moved(); };
+    svg.addEventListener('pointerdown', e => { const p = at(e), u = px(); let b = 44 * u; on = null; pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < b) { b = d; on = i; } }); if (on == null) return; e.preventDefault(); off = [pts[on][0] - p[0], pts[on][1] - p[1]]; svg.setPointerCapture(e.pointerId); paint(); });
+    svg.addEventListener('pointermove', e => { if (on == null || !e.buttons && e.pointerType === 'mouse') return; const p = at(e); put(on, [p[0] + off[0], p[1] + off[1]]); });
+    for (const t of ['pointerup', 'pointercancel']) svg.addEventListener(t, () => { if (on != null) { on = null; paint(); } });
+    svg.addEventListener('keydown', e => { const i = e.target.closest?.('[data-p]')?.dataset.p, d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key]; if (i == null || !d) return; e.preventDefault(); const k = e.shiftKey ? 20 : 2; put(+i, [pts[i][0] + d[0] * k, pts[i][1] + d[1] * k]); svg.querySelector(`[data-p="${i}"]`)?.focus(); });
+    paint(); requestAnimationFrame(paint); return paint;
+  }
+  const steps = n => `<p class="stp" aria-label="Étape ${n} sur 2"><i class="on"></i><i${n > 1 ? ' class="on"' : ''}></i></p>`;
+
+  /* ---------- étape 1 : cadrer et redresser ---------- */
+  function crop(o) {
+    const {c} = o, W = c.width, H = c.height; o.q ??= [[0, 0], [W, 0], [W, H], [0, H]]; const Q = o.q, full = () => Q.every((p, i) => p[0] === [0, W, W, 0][i] && p[1] === [0, 0, H, H][i]);
+    UI.open(`${steps(1)}<h2>Cadrez le plan</h2><p class="mute">${o.doc ? 'Faites glisser les 4 coins autour du plan à garder.' : 'Placez les 4 coins sur ceux du dessin, par exemple aux angles des murs extérieurs. L’image est recadrée et redressée.'}</p><div id="bd"></div><p class="err" role="alert"></p>
+      <div class="acts wrap">${o.doc?.numPages > 1 ? `<label class="pg">Page<select id="pg">${Array.from({length: Math.min(o.doc.numPages, 300)}, (_, i) => `<option${i + 1 === o.n ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}<button class="btn" id="tr">Tourner</button><span class="sp"></span><button class="btn" id="dno">Annuler</button><button class="btn pri" id="dok">Continuer</button></div>`);
+    const err = $('dlg').querySelector('.err'), ok = () => full() || TRACE.quadOk(Q, W, H);
+    board($('bd'), c, Q, u => `<path d="M0 0H${W}V${H}H0ZM${Q.map(p => p.join(' ')).join('L')}Z" class="veil"/><path d="M${Q.map(p => p.join(' ')).join('L')}Z" class="quad" stroke-width="${2 * u}"/>`, () => { err.textContent = ok() ? '' : 'Les coins se croisent ou sont trop proches.'; });
+    if ($('pg')) $('pg').onchange = async e => { const id = ++job, n = +e.target.value; try { const d = await page(o.doc, n); if (id === job) crop({...o, c: d, n, q: null, turned: false}); } catch { err.textContent = 'Cette page n’a pas pu être affichée.'; } };
+    $('tr').onclick = () => { const [d, x] = canvas(H, W); x.translate(H, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); crop({...o, c: d, turned: true, q: full() ? null : [3, 0, 1, 2].map(i => [H - Q[i][1], Q[i][0]])}); };
+    $('dno').onclick = stop; $('dok').onclick = async () => {
+      if (!ok()) return; let d = c; if (!full()) {
+        $('dok').disabled = true; $('dok').textContent = 'Redressement…'; await pause(); const box = !o.photo && Q.every((p, i) => Math.abs(p[0] - Q[[3, 2, 1, 0][i]][0]) < 4 && Math.abs(p[1] - Q[[1, 0, 3, 2][i]][1]) < 4), [w, h] = box ? [Math.round(Q[1][0] - Q[0][0]), Math.round(Q[3][1] - Q[0][1])] : TRACE.warpSize(Q, W, H);
+        if (box && o.doc && !o.turned) { try { d = await page(o.doc, o.n, [Q[0][0] / W, Q[0][1] / H, w / W, h / H]); } catch {} }
+        else {
+        const out = TRACE.warp(c.getContext('2d').getImageData(0, 0, W, H).data, W, H, Q, w, h); let x; [d, x] = canvas(w, h); x.putImageData(new ImageData(out, w, h), 0, 0); }
+      }
+      scale({c: d, back: () => crop(o), photo: o.photo && !full()});
+    };
+  }
+
+  /* ---------- étape 2 : échelle ---------- */
+  /* L1² = (kx·dx1)² + (ky·dy1)² : deux cotes de sens différents donnent aussi la déformation */
+  function solve(a, A, b, B) {
+    const d = (p, i) => (p[1][i] - p[0][i]) ** 2, l = Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]), k = A / l; if (!b) return [k, k];
+    const D = d(a, 0) * d(b, 1) - d(a, 1) * d(b, 0), x = (A * A * d(b, 1) - B * B * d(a, 1)) / D, y = (B * B * d(a, 0) - A * A * d(b, 0)) / D; return x > 0 && y > 0 && Math.max(x / y, y / x) < 2.25 ? [Math.sqrt(x), Math.sqrt(y)] : null;
+  }
+  function scale(o) {
+    const {c} = o, W = c.width, H = c.height, P = o.p ??= [[W * .25, H * .5], [W * .75, H * .5]], has = App.st.rooms.length + App.st.items.length > 0;
+    UI.open(`${steps(2)}<h2>Donnez l’échelle</h2><p class="mute">Placez les deux points aux bouts d’une cote connue, la plus longue possible. Pas de cote ? Prenez la largeur d’une porte, souvent 83 cm.</p><div id="bd"></div>
+      <form id="sf"><div class="g2"><label for="l1"><span><i class="k1"></i>Longueur réelle (m)</span><input id="l1" inputmode="decimal" autocomplete="off" placeholder="par exemple 4,20" value="${esc(o.l1 ?? '')}"></label>${P.length > 2 ? `<label for="l2"><span><i class="k2"></i>Seconde cote (m)</span><input id="l2" inputmode="decimal" autocomplete="off" value="${esc(o.l2 ?? '')}"></label>` : ''}</div>
+      ${P.length > 2 ? '' : '<button type="button" class="link" id="more2">Ajouter une cote dans l’autre sens, plus précis pour une photo</button>'}
+      ${has && !o.keep ? `<label for="to">Où le poser ?<select id="to"><option value="new">Dans un nouveau projet</option><option value="here">Sous « ${esc(App.st.name)} »</option></select></label>` : ''}<p class="err" role="alert" id="se"></p><p class="mute" id="sz"></p>
+      <div class="acts"><button type="button" class="btn" id="dno">${o.back ? 'Retour' : 'Annuler'}</button><button class="btn pri">${o.keep ? 'Changer l’échelle' : 'Poser le plan'}</button></div></form>`);
+    const seg = i => [P[i], P[i + 1]], cm = v => { const n = num(v); return n > 0 ? n * 100 : NaN; }, get = () => { const a = cm($('l1').value), b = $('l2') ? cm($('l2').value) : null; return !(a >= 20 && a <= 20000) || b != null && !(b >= 20 && b <= 20000) ? 0 : solve(seg(0), a, b && seg(2), b); };
+    const info = () => { const k = get(); $('sz').textContent = k ? `L’image entière représente ${nb(W * k[0] / 100, 1)} × ${nb(H * k[1] / 100, 1)} m.` : ''; if (k) $('se').textContent = ''; };
+    board($('bd'), c, P, u => [0, 2].filter(i => P[i]).map(i => `<path d="M${P[i].join(' ')}L${P[i + 1].join(' ')}" class="rule r${i}" stroke-width="${3.4 * u}"/>`).join(''), info, small.matches ? 38 : 44);
+    $('l1').oninput = info; if ($('l2')) $('l2').oninput = info; info(); if (!coarse.matches) $('l1').focus();
+    if ($('more2')) $('more2').onclick = () => { const flat = Math.abs(P[1][0] - P[0][0]) >= Math.abs(P[1][1] - P[0][1]); P.push(...flat ? [[W * .5, H * .25], [W * .5, H * .75]] : [[W * .25, H * .5], [W * .75, H * .5]]); scale({...o, l1: $('l1').value}); };
+    $('dno').onclick = o.back || stop; $('sf').onsubmit = async e => {
+      e.preventDefault(); const k = get(); if (!k) { $('se').textContent = k === null ? 'Ces deux cotes ne vont pas ensemble : prenez-en une dans chaque sens et vérifiez les longueurs.' : 'Indiquez la longueur en mètres, par exemple 4,20.'; return; }
+      const w = W * k[0], h = H * k[1]; if (Math.max(w, h) > 30000 || Math.min(w, h) < 50) { $('se').textContent = `Le plan ferait ${nb(w / 100, 1)} × ${nb(h / 100, 1)} m : vérifiez la longueur.`; return; }
+      if (o.keep) { Object.assign(App.st.bg, {W: w, H: h}); shown = true; UI.close(); App.commit(); Plan.fit(); return; }
+      const here = $('to')?.value === 'here' || !has; UI.close(); await place(c, w, h, here);
+    };
+  }
+  const stop = () => { job++; UI.close(); };
+  async function place(c, W, H, here) {
+    const id = M.uid(), url = c.toDataURL('image/jpeg', .82), kept = await App.images.put(id, url);
+    if (!here) { const st = M.blank('Mon plan'); if (!App.open(st)) return; }
+    const st = App.st; let x = 0, y = 0; if (st.rooms.length) { const p = st.rooms.flatMap(r => r.pts), a = [0, 1].map(i => (Math.min(...p.map(q => q[i])) + Math.max(...p.map(q => q[i]))) / 2); x = a[0] - W / 2; y = a[1] - H / 2; }
+    st.bg = {id, x: M.r2(x), y: M.r2(y), W: M.r2(W), H: M.r2(H), o: .8}; document.querySelector('nav [data-tab=plan]').click(); App.select(null); shown = true; App.commit(); Plan.fit();
+    if (!kept) App.toast('L’image n’a pas pu être enregistrée dans ce navigateur : elle disparaîtra à la fermeture. Tracez vos pièces maintenant.');
+  }
+
+  /* ---------- commandes sur la page ---------- */
+  let shown = false; const ico = d => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+  function panel(on = shown) {
+    shown = on; const b = App.st?.bg, p = $('bgp'); $('tools').querySelector('[data-act=scan]').classList.toggle('has', !!b); if (!b || !on) { p.hidden = true; return; } const n = App.st.rooms.length;
+    const h = `<div class="bgh"><b>Plan importé</b><button data-act="bgclose" aria-label="Réduire">×</button></div>${b.off ? '<button class="btn pri" data-act="bgshow">Afficher l’image</button>' : `<button class="btn${n ? '' : ' pri'}" data-act="bgall">Trouver les pièces</button><button class="btn" data-tool="wand">Toucher une pièce</button><label>Image<input type="range" id="bgo" min="10" max="100" value="${Math.round((b.o ?? .8) * 100)}" aria-label="Netteté de l’image"></label>`}<div class="bgl">${b.off ? '' : `<button data-act="bgscale">Échelle</button><button data-tool="bgmove">Déplacer</button><button data-act="bgshow">Masquer</button>`}<button data-act="scannew">Remplacer</button><button data-act="bgdel">Retirer</button></div>`;
+    p.hidden = false; UI.morph(p, h); mark();
+  }
+  /* outil choisi : sur téléphone, le panneau laisse la place au plan */
+  const mark = () => { if (small.matches && ['wand', 'bgmove'].includes(Plan.tool) && shown) panel(false); $('bgp').querySelectorAll('[data-tool]').forEach(b => { b.classList.toggle('on', b.dataset.tool === Plan.tool); b.setAttribute('aria-pressed', b.dataset.tool === Plan.tool); }); };
+
+  /* ---------- pièces reconnues ---------- */
+  let memo = null;
+  async function reading() {
+    const b = App.st.bg, key = [b.id, b.W, b.H].join(); if (memo?.key === key) return memo.R; const src = await App.images.get(b.id); if (!src) return null; const i = await picture(src);
+    const cm = Math.max(.9, Math.max(b.W, b.H) / 1250), w = Math.max(8, Math.round(b.W / cm)), h = Math.max(8, Math.round(b.H / cm)), [, x] = canvas(w, h); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h); for (let k = 0; k < g.length; k++) g[k] = d[k * 4] * .3 + d[k * 4 + 1] * .59 + d[k * 4 + 2] * .11;
+    const R = TRACE.read(g, w, h, cm); memo = {key, R}; return R;
+  }
+  const busy = async f => { const p = document.body; if (p.classList.contains('wait')) return; p.classList.add('wait'); App.toast('Lecture du plan…'); await pause(); try { return await f(); } catch { App.toast('Le plan n’a pas pu être lu. Tracez les pièces à la main par-dessus.'); } finally { p.classList.remove('wait'); } };
+  /* Contour lu → contour posé : aligné sur les pièces voisines, à une cloison près */
+  function fit(P, rooms) {
+    const b = App.st.bg, Q = P.map(p => [p[0] + b.x, p[1] + b.y]), out = Q.map(p => p.slice());
+    Q.forEach((a, i) => { const j = (i + 1) % Q.length, c = Q[j]; for (const k of [0, 1]) { if (a[k] !== c[k]) continue; const lo = Math.min(a[1 - k], c[1 - k]), hi = Math.max(a[1 - k], c[1 - k]); let v = Math.round(a[k]), d = 6; for (const r of rooms) r.pts.forEach((p, n) => { const q = r.pts[(n + 1) % r.pts.length]; if (p[k] !== q[k]) return; const near = Math.min(hi, Math.max(p[1 - k], q[1 - k])) - Math.max(lo, Math.min(p[1 - k], q[1 - k])) > -40; for (const o of near ? [0, M.T, -M.T] : [0]) if (Math.abs(p[k] + o - a[k]) < d) { d = Math.abs(p[k] + o - a[k]); v = p[k] + o; } }); out[i][k] = out[j][k] = v; } });
+    const R = M.orient(out.map(p => p.map(Math.round))); return M.validRoom(R) ? R : (Q.length > 2 && M.validRoom(M.orient(Q.map(p => p.map(Math.round))))) ? M.orient(Q.map(p => p.map(Math.round))) : null;
+  }
+  const taken = (P, rooms) => { const c = M.centroid(P); return rooms.some(r => M.inside(c, r.pts) || M.inside(M.centroid(r.pts), P)); };
+  function create(L) {
+    const st = App.st, N = []; let k = st.rooms.length + 1; for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { const pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; while (st.rooms.some(r => r.name === `Pièce ${k}`)) k++; const r = M.newRoom(`Pièce ${k}`, 'Autre', pts); st.rooms.push(r); N.push(r); } return N;
+  }
+  const all = () => busy(async () => {
+    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L);
+    if (!N.length) return App.toast(st.rooms.length && L.length ? 'Toutes les pièces reconnues sont déjà tracées.' : 'Aucune pièce fermée reconnue. Vérifiez l’échelle, essayez « Toucher une pièce », ou tracez-les avec « Forme libre ».');
+    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. Comparez avec l’image : touchez une pièce pour la nommer ou corriger ses murs.`, {undo: true});
+  });
+  const tap = p => busy(async () => {
+    const st = App.st, b = st.bg, R = await reading(); if (st !== App.st || !b) return; if (!R) return lost(); const x = (p[0] - b.x) / R.cm, y = (p[1] - b.y) / R.cm, P = TRACE.roomAt(R, x, y); if (!P) return App.toast('Pas de pièce fermée à cet endroit. Tracez-la avec « Pièce » ou « Forme libre ».');
+    const N = create([P]); if (!N.length) return App.toast('Cette pièce est déjà tracée, ou chevauche sa voisine.'); Plan.setTool(null); App.sel = {t: 'room', id: N[0].id}; App.commit(); App.openInsp(); App.toast(`« ${N[0].name} » créée, ${nb(M.area(N[0].pts), 1)} m². Vérifiez ses murs et donnez-lui un nom.`, {undo: true});
+  });
+  const lost = () => App.toast('L’image du plan n’est plus dans ce navigateur. Réimportez-la avec « Remplacer ».');
+
+  /* ---------- entrée ---------- */
+  function start() {
+    const b = App.st.bg; if (b && $('bgp').hidden) return panel(true); if (b) return panel(false); ask();
+  }
+  function ask() {
+    UI.open(`<h2>Partir d’un plan existant</h2><p>Photo d’un plan papier, capture d’écran, image ou PDF. Vous le cadrez, vous donnez une cote, et les pièces se tracent dessus.</p><div class="acts wrap">${coarse.matches ? '<button class="btn pri" id="cam">Prendre une photo</button>' : ''}<button class="btn${coarse.matches ? '' : ' pri'}" id="fil">Choisir un fichier</button><button class="btn" id="dno">Annuler</button></div><p class="mute">Pour une photo nette : posez le plan à plat, sans ombre, et cadrez-le en entier. Rien n’est envoyé, tout reste sur votre appareil.</p>`);
+    if ($('cam')) $('cam').onclick = () => App.pick('image/*', take, true); $('fil').onclick = () => App.pick('image/*,application/pdf,.pdf', take); $('dno').onclick = stop;
+  }
+  const act = {
+    scan: start, scannew: ask, scan0() { $('welcome')?.remove(); ask(); }, bgclose: () => panel(false), bgall: all,
+    async bgscale() { const b = App.st.bg, src = await App.images.get(b.id); if (!src) return lost(); const i = await picture(src), [c, x] = canvas(i.naturalWidth, i.naturalHeight); x.drawImage(i, 0, 0); scale({c, keep: true, p: [[c.width * .25, c.height * .5], [c.width * .75, c.height * .5]], l1: nb(b.W / 200, 2).replace(/\s/g, '')}); },
+    bgshow() { const b = App.st.bg; b.off ? delete b.off : b.off = 1; Plan.setTool(null); App.commit(); },
+    bgdel() { delete App.st.bg; Plan.setTool(null); App.commit(); App.toast('Image retirée. Les pièces tracées restent.', {undo: true}); },
+  };
+  document.addEventListener('input', e => { if (e.target.id !== 'bgo') return; App.st.bg.o = +e.target.value / 100; Plan.render(); });
+  document.addEventListener('change', e => { if (e.target.id === 'bgo') App.commit(); });
+  return {take, isPlan, act, panel, mark, tap, ask};
+})();

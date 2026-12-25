@@ -40,8 +40,8 @@ const Plan = (() => {
   }
 
   /* Calques persistants : seul ce qui change est réécrit, pour rester fluide et ne pas recharger les images. */
-  svg.innerHTML = '<defs></defs><rect class="bgr"/><g><g></g><g></g><g></g></g>';
-  const [Ld, Lg, root] = svg.children, [Lr, Li, Lo] = root.children, was = new Map(), nodes = new Map(), NS = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '<defs></defs><rect class="bgr"/><g><g></g><g></g><g></g><g></g></g>';
+  const [Ld, Lg, root] = svg.children, [Lb, Lr, Li, Lo] = root.children, was = new Map(), nodes = new Map(), NS = 'http://www.w3.org/2000/svg';
   const put = (el, h) => { if (was.get(el) !== h) { was.set(el, h); el.innerHTML = h; } };
   let again = 0; const later = () => { cancelAnimationFrame(again); again = requestAnimationFrame(render); };
   const FLAT = new Set(['wallcab', 'hood']);                    // au-dessus du plan de travail : tracé en pointillé
@@ -58,12 +58,20 @@ const Plan = (() => {
     for (const [id, g] of nodes) if (!seen.has(id)) { g.remove(); nodes.delete(id); was.delete(g); }
   }
 
+  /* Plan importé, sous les pièces ; l'image vient de la base du navigateur */
+  let bgId = null, bgIm = null;
+  function backdrop(b) {
+    svg.classList.toggle('withbg', !!b && !b.off); if (!b || b.off) { Lb.style.display = 'none'; return; } Lb.style.display = '';
+    if (bgId !== b.id) { bgId = b.id; bgIm?.remove(); bgIm = null; App.images.get(b.id).then(u => { if (!u || bgId !== b.id) return; bgIm = document.createElementNS(NS, 'image'); bgIm.setAttribute('href', u); bgIm.setAttribute('preserveAspectRatio', 'none'); Lb.replaceChildren(bgIm); render(); }); }
+    if (bgIm) { for (const [k, v] of [['x', b.x], ['y', b.y], ['width', b.W], ['height', b.H], ['opacity', b.o]]) if (bgIm.getAttribute(k) !== String(v)) bgIm.setAttribute(k, v); }
+  }
+
   function render() {
     const st = App.st, sel = App.sel, k = 1 / V.s, b = svg.getBoundingClientRect(), g = V.s > .5 ? 50 : 100; if (!b.width) return;
     const fl = [...new Set(st.rooms.map(r => r.floor))].map(id => M.finish(id, st)).filter(Boolean);
     put(Ld, `<pattern id="gr" width="100" height="100" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" class="dot"/></pattern>` + fl.map(f => { const o = Kit.floorCanvas(f), s = o.size * 100; return `<pattern id="fl-${f.id}" width="${s}" height="${s}" patternUnits="userSpaceOnUse"><image href="${o.url}" width="${s + .5}" height="${s + .5}" preserveAspectRatio="none"/></pattern>`; }).join('') + st.rooms.map(r => `<clipPath id="cp-${r.id}"><path d="${path(r.pts)}"/></clipPath>`).join(''));
     const gp = Ld.querySelector('#gr'), gs = g * V.s; gp.setAttribute('width', gs); gp.setAttribute('height', gs); gp.setAttribute('x', V.x % gs); gp.setAttribute('y', V.y % gs);
-    Lg.setAttribute('width', b.width); Lg.setAttribute('height', b.height); Lg.setAttribute('fill', 'url(#gr)'); root.setAttribute('transform', `translate(${V.x} ${V.y}) scale(${V.s})`);
+    Lg.setAttribute('width', b.width); Lg.setAttribute('height', b.height); Lg.setAttribute('fill', 'url(#gr)'); root.setAttribute('transform', `translate(${V.x} ${V.y}) scale(${V.s})`); backdrop(st.bg);
     put(Lr, `<g class="wsh">${st.rooms.map(r => `<path d="${path(r.pts)}" stroke-width="${M.T * 2 + 26}"/><path d="${path(r.pts)}" stroke-width="${M.T * 2 + 14}"/>`).join('')}</g>` + st.rooms.map(r => `<path d="${path(r.pts)}" class="wall" stroke-width="${M.T * 2}"/>`).join('')
       + st.rooms.map(r => `<path d="${path(r.pts)}" class="fl" data-r="${r.id}"${M.finish(r.floor, st) ? ` style="fill:url(#fl-${r.floor})"` : ''}/><g clip-path="url(#cp-${r.id})" class="ish">${[44, 26, 12].map(w => `<path d="${path(r.pts)}" stroke-width="${w}"/>`).join('')}</g>${sel?.id === r.id ? `<path d="${path(r.pts)}" class="rsel"/>` : ''}`).join('') + st.openings.map(o => opening(st, o, sel?.id === o.id)).join(''));
     items(st, sel, new Set(App.warns.flatMap(w => w.ids)));
@@ -119,7 +127,7 @@ const Plan = (() => {
   const grip = (p, h, r = coarse.matches ? 20 : 12) => `<circle data-h="${h}" cx="${p[0]}" cy="${p[1]}" r="${r / V.s}" class="hit"/>`;
   const ends = i => [-1, 1].map(s => [i.x + s * Math.cos(M.rad(i.r)) * i.w / 2, i.y + s * Math.sin(M.rad(i.r)) * i.w / 2]);   // bouts d'une cloison
 
-  const bounds = st => { const p = [...st.rooms.flatMap(r => r.pts), ...st.items.map(i => [i.x, i.y])]; if (!p.length) return [0, 0, 600, 400]; const x = p.map(q => q[0]), y = p.map(q => q[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
+  const bounds = st => { const p = [...st.rooms.flatMap(r => r.pts), ...st.items.map(i => [i.x, i.y])], b = st.bg; if (b && !b.off) p.push([b.x, b.y], [b.x + b.W, b.y + b.H]); if (!p.length) return [0, 0, 600, 400]; const x = p.map(q => q[0]), y = p.map(q => q[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
   function splitView([a, b]) {
     const c = M.cut(App.st, a, b), H = c && M.halves(c); if (!H) return `<path d="M${a.join(' ')}L${b.join(' ')}" class="draft"/>`;
     return `<path d="M${c.p.p.join(' ')}L${c.q.p.join(' ')}" class="draft" style="stroke-width:${Math.max(3, M.T * V.s)};stroke-dasharray:none;opacity:.75"/>` + H.map(P => chip(...M.centroid(P), M.area(P).toFixed(1).replace('.', ',') + ' m²')).join('');
@@ -137,8 +145,8 @@ const Plan = (() => {
     V.s = M.clamp(Math.min((r - F.l - (low ? 38 : g) * 2) / Math.max(X - x, 1), (F.b - F.t - g * 2) / Math.max(Y - y, 1)), .1, 3); V.x = (F.l + r - (x + X) * V.s) / 2; V.y = (F.t + F.b - (y + Y) * V.s) / 2; render();
   }
   function zoom(f, cx, cy) { const b = svg.getBoundingClientRect(); cx ??= b.width / 2; cy ??= b.height / 2; const s = M.clamp(V.s * f, .08, 6); f = s / V.s; V.x = cx - (cx - V.x) * f; V.y = cy - (cy - V.y) * f; V.s = s; render(); }
-  const HINTS = {room: 'Tracez un rectangle : la pièce s’aligne sur ses voisines.', poly: 'Touchez chaque angle, autant que vous voulez, puis revenez au premier pour fermer. Échap annule.', measure: 'Glissez entre deux points : la mesure s’accroche aux murs, aux angles et aux meubles.', split: 'Tracez un trait en travers d’une pièce : la cloison ira d’un mur à l’autre.'};
-  function setTool(t) { tool = t === tool ? null : t; draft = measure = corner = null; if (tool && tool !== 'measure' && App.sel) App.select(null); document.querySelectorAll('[data-tool]').forEach(b => { b.classList.toggle('on', b.dataset.tool === tool); b.setAttribute('aria-pressed', b.dataset.tool === tool); }); document.getElementById('hint').textContent = HINTS[tool] || ''; svg.style.cursor = tool ? 'crosshair' : ''; render(); }
+  const HINTS = {wand: 'Touchez l’intérieur d’une pièce sur l’image : ses murs se tracent seuls.', bgmove: 'Faites glisser l’image pour la caler sous vos pièces.', room: 'Tracez un rectangle : la pièce s’aligne sur ses voisines.', poly: 'Touchez chaque angle, autant que vous voulez, puis revenez au premier pour fermer. Échap annule.', measure: 'Glissez entre deux points : la mesure s’accroche aux murs, aux angles et aux meubles.', split: 'Tracez un trait en travers d’une pièce : la cloison ira d’un mur à l’autre.'};
+  function setTool(t) { tool = t === tool ? null : t; draft = measure = corner = null; if (tool && tool !== 'measure' && App.sel) App.select(null); document.querySelectorAll('[data-tool]').forEach(b => { b.classList.toggle('on', b.dataset.tool === tool); b.setAttribute('aria-pressed', b.dataset.tool === tool); }); document.getElementById('hint').textContent = HINTS[tool] || ''; svg.style.cursor = tool ? 'crosshair' : ''; if (typeof Scan !== 'undefined') Scan.mark(); render(); }
 
   /* Accroche une coordonnée aux murs des autres pièces (alignement ou cloison mitoyenne) puis à la grille */
   function snapXY([x, y], skip) {
@@ -195,7 +203,7 @@ const Plan = (() => {
 
   /* Abandonne le geste en cours ; vrai s'il avait modifié le projet, qui est alors remis comme avant */
   function undoDrag() {
-    const d = drag; drag = null; if (!d || ['pan', 'poly', 'room', 'measure', 'split', 'frame'].includes(d.k) || !d.moved && !d.added) return false;
+    const d = drag; drag = null; if (!d || ['pan', 'poly', 'wand', 'room', 'measure', 'split', 'frame'].includes(d.k) || !d.moved && !d.added) return false;
     App.st = JSON.parse(d.before); corner = null; App.commit(); return true;
   }
   /* Retire le dernier angle posé, ou annule le geste ; busy : vrai aussi dès qu'un outil est actif */
@@ -213,7 +221,8 @@ const Plan = (() => {
     if (!pan && tool === 'room') { const a = snapXY(w); draft = {a, b: a}; drag = {...d, k: 'room'}; return; }
     if (!pan && tool === 'measure') { const a = e.altKey ? w : stick(w); measure = [a, a]; drag = {...d, k: 'measure'}; return; }
     if (!pan && tool === 'split') { const a = snapXY(w); draft = {split: [a, a]}; drag = {...d, k: 'split'}; return; }
-    if (!pan && tool === 'poly') { drag = {...d, k: 'poly'}; return; }
+    if (!pan && (tool === 'poly' || tool === 'wand')) { drag = {...d, k: tool}; return; }
+    if (!pan && tool === 'bgmove' && App.st.bg) { drag = {...d, k: 'bgmove', o: App.st.bg, at: [App.st.bg.x, App.st.bg.y]}; return; }
     const st = App.st; drag = {...d, k: 'pan', room: D.r};
     if (pan) return;
     if (D.h === 'flip' || D.h === 'out') { drag = null; const o = App.obj(); o[D.h] = o[D.h] ? 0 : 1; App.commit(); return; }
@@ -239,9 +248,10 @@ const Plan = (() => {
     if (!drag || (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5)) return;
     const w = world(e), dx = w[0] - drag.w[0], dy = w[1] - drag.w[1], o = drag.o; drag.moved = true;
     switch (drag.k) {
-      case 'pan': case 'poly': V.x = drag.x + e.clientX - drag.sx; V.y = drag.y + e.clientY - drag.sy; return render();
+      case 'pan': case 'poly': case 'wand': V.x = drag.x + e.clientX - drag.sx; V.y = drag.y + e.clientY - drag.sy; return render();
       case 'room': draft.b = snapXY(w); return render();
       case 'split': { const f = draft.split[0], q = draft.split[1] = snapXY(w), D = [Math.abs(w[0] - f[0]), Math.abs(w[1] - f[1])]; if (!e.altKey) for (const a of [0, 1]) if (D[a] < Math.max(10 / V.s, D[1 - a] * .14)) q[a] = f[a]; return render(); }
+      case 'bgmove': o.x = M.r2(drag.at[0] + dx); o.y = M.r2(drag.at[1] + dy); return render();
       case 'end': stretch(o, drag.i, drag.fixed, w, e.altKey); break;
       case 'measure': measure[1] = e.altKey ? w : stick(w); if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? measure[1][1] = measure[0][1] : measure[1][0] = measure[0][0]; return render();
       case 'item': { const q = {...o, x: Math.round(w[0] - drag.off[0]), y: Math.round(w[1] - drag.off[1])}, many = drag.set.length > 1;
@@ -268,6 +278,7 @@ const Plan = (() => {
       const N = M.split(App.st, c); if (!N) return App.toast('Trop près d’un angle ou d’un mur : décalez le trait.');
       const lost = M.lostText(M.fixOpenings(App.st)); setTool(null); App.sel = {t: 'room', id: N.id}; App.commit(); App.openInsp(); return App.toast(lost || `« ${N.name} » créée de l’autre côté de la cloison.`, {undo: true});
     }
+    if (d.k === 'wand' && !d.moved) return Scan.tap(d.w);
     if (d.k === 'poly' && !d.moved) {
       draft ??= {pts: [], cur: d.w}; const q = snapXY(d.w), f = draft.pts[0], l = draft.pts.at(-1);
       if (l) for (const a of [0, 1]) if (Math.abs(d.w[a] - l[a]) < 10 / V.s) q[a] = l[a];
@@ -276,7 +287,7 @@ const Plan = (() => {
       draft.pts.push(q); draft.cur = q; return render();
     }
     if (d.k === 'vertex' && !d.moved) { corner = {room: d.o.id, i: d.i, n: d.o.pts.length}; if (d.added) { App.commit(); App.toast('Angle ajouté : faites-le glisser pour changer la forme.'); } else render(); return; }
-    if (d.moved && !['pan', 'poly', 'measure'].includes(d.k)) { const lost = ['vertex', 'wall'].includes(d.k) ? M.lostText(M.fixOpenings(App.st)) : ''; App.commit(); if (lost) App.toast(lost, {undo: true}); }
+    if (d.moved && !['pan', 'poly', 'wand', 'measure'].includes(d.k)) { const lost = ['vertex', 'wall'].includes(d.k) ? M.lostText(M.fixOpenings(App.st)) : ''; App.commit(); if (lost) App.toast(lost, {undo: true}); }
     else if (!d.moved && d.tap) App.select('item', d.tap);
     else if (!d.moved && d.k === 'pan') d.hole ? App.select('opening', d.hole) : d.room ? App.select('room', d.room) : App.select(null);
     else if (!d.moved && d.k === 'item' && d.again) d.set.length > 1 ? App.select('item', d.o.id) : d.pile.length > 1 ? App.select('item', dug = d.pile[(d.pile.indexOf(d.o.id) + 1) % d.pile.length]) : App.openInsp();   // recliquer : objet du dessous

@@ -885,6 +885,8 @@ function sane(o) {
     const q = simple(x); q.n = text(x.n, 120); q.u = text(x.u, 20); if (!st.rooms.some(r => r.id === q.room)) q.room = ''; for (const k of ['qty', 'pu', 'lab']) bound(q, k, 0, BIG);
     if (![20, 10, 5.5, 0].includes(q.vat)) delete q.vat; return one(q);
   });
+  /* image du plan importé : position seulement, l'image est ailleurs */
+  delete st.bg; const b = o.bg; if (isObj(b) && okId(b.id) && near(b.x, b.y, b.W, b.H) && b.W >= 50 && b.H >= 50) { st.bg = {id: b.id, x: b.x, y: b.y, W: b.W, H: b.H, o: Number.isFinite(b.o) ? clamp(b.o, .1, 1) : .8}; if (b.off) st.bg.off = 1; }
   fixOpenings(st); return st;
 }
 const api = {parts, refit, turned, support, riders, copySpot, SOFT, T, r2, uid, rad, clamp, area, orient, edge, edges, perimeter, inside, validRoom, centroid, roomAt, edgeOpenings, doorZone, doorZones, windowZones, freeT, freeCut, behind, openSpot, curtainsOf, moveOpening, setOpening, nudgeOpening, dupOpening, slideEnd, removeRoom, openingWarnings, lostText, marks, hold, takeoff, poly, overlap, clash, fits, warnings, newItem, newOpening, snap, isFree, magnet, family, findSpot,
