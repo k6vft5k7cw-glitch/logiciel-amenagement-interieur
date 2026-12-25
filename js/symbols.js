@@ -36,6 +36,9 @@ const SYM = (() => {
       case 'mirror': return R(x, y, w, d, 0, 'class="dk"');
       case 'curtain': { let s = `M${x} 0`; const n = Math.round(w / 12); for (let i = 0; i < n; i++) s += `q${w / n / 2} ${i % 2 ? -d : d} ${w / n} 0`; return `<path d="${s}" fill="none"/>`; }
       case 'stove': return all(3) + C(0, 0, w * .16) + L([x + 8, d / 2 - 5], [w / 2 - 8, d / 2 - 5]);
+      case 'tank': return C(0, 0, w / 2, d / 2) + C(0, 0, w * .36, d * .36) + C(-w * .16, 0, 2) + C(w * .16, 0, 2);
+      case 'micro': return all(2) + R(x + 3, y + 3, w * .66, d - 9, 1) + L([x, d / 2 - 4], [w / 2, d / 2 - 4]);
+      case 'partition': return R(x, y, w, d, 0, 'class="dk"');
       case 'window': case 'bay': return all(0) + L([x, 0], [w / 2, 0]);
       case 'door': case 'slide': case 'gap': return L([x, 0], [w / 2, 0]);
       default: return all(2);
