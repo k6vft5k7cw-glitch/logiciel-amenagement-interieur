@@ -38,3 +38,7 @@ test('plan importé dans un projet : seules des valeurs saines passent', () => {
   for (const bad of [null, 'x', [], {...ok, id: '"><img>'}, {...ok, id: '__proto__'}, {...ok, W: 0}, {...ok, x: Infinity}, {...ok, H: '7'}]) assert.equal('bg' in M.sane({...st, bg: bad}), false);
   assert.equal('image' in M.sane({...st, image: 'data:image/png;base64,' + 'A'.repeat(500)}), false);
 });
+test('isolant dessiné le long des murs : retiré de la pièce', () => {
+  const T = require('../js/trace.js'), w = 500, h = 400, m = new Uint8Array(w * h), box = (x, y, a, b) => { for (let j = y; j < y + b; j++) m.fill(1, j * w + x, j * w + x + a); }; box(50, 50, 400, 12); box(50, 50, 12, 300); const Q = T.lining({w, h, cm: 1, pad: 0, pale: () => m}, [[50, 50], [450, 50], [450, 350], [50, 350]]);
+  assert.ok(Math.abs(Q[0][0] - 61) <= 1.5 && Math.abs(Q[0][1] - 61) <= 1.5); assert.deepEqual(Q[2], [450, 350]);
+});

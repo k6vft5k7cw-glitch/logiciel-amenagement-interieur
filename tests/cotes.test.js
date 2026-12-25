@@ -33,3 +33,9 @@ test('pièce ajustée à la cote exacte', () => {
 test('groupes de caractères trouvés, horizontaux et verticaux', () => {
   const m = new Uint8Array(W * H).fill(0), box = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) m[j * W + i] = 1; }; for (let i = 0; i < 4; i++) box(100 + i * 16, 100, 11, 18), box(600, 300 + i * 16, 18, 11); box(50, 500, 700, 10); const {list} = C.words(m, W, H); assert.deepEqual(list.map(z => [z.v, z.n]).sort(), [[0, 4], [1, 4]]);
 });
+test('petit texte flou : lectures approchées comprises', () => {
+  for (const [s, a] of [['23.87 m°*', 23.87], ['11.45 m7', 11.45], ['1147 m°', 11.47], ['182 m²', 1.82], ['11 45 m°', 11.45]]) assert.equal(C.parse(s).area, a, s); for (const s of ['14 00m', '14 DOm', '14.00m']) assert.equal(C.parse(s).len[0], 1400, s); assert.equal(C.name('Sd£').name, 'Salle d’eau'); assert.equal(C.name('Pièce de vie').type, 'Séjour');
+});
+test('dimensions hors tout écrites aux angles, sans trait', () => {
+  const z = (cm, v) => ({v, p: {len: [cm]}}), f = C.overall({kx: 1.4, ky: 1.4, by: 'surfaces'}, [z(1400, 0), z(460, 0), z(960, 1), z(710, 1)], {x: 50, y: 90, X: 1020, Y: 756}); assert.ok(Math.abs(f.kx - 1400 / 970) < 1e-9 && Math.abs(f.ky - 960 / 666) < 1e-9); assert.equal(f.used.length, 2); assert.equal(C.overall({kx: 1, ky: 1}, [], {x: 0, y: 0, X: 9, Y: 9}).kx, 1);
+});

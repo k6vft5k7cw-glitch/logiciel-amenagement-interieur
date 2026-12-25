@@ -24,7 +24,10 @@ const Scan = (() => {
     const ocr = await loadEye(), W = c.width, H = c.height, g = grey(c), it = COTES.texts(g, W, H, ocr); let r, t = Date.now(); await pause();
     while (!(r = it.next()).done) if (Date.now() - t > 120) { tell(r.value); await pause(); if (!alive()) return null; t = Date.now(); }
     const texts = r.value, ink = TRACE.ink(g, W, H); let fit = COTES.scale(ink, W, H, texts);
-    if (!fit && texts.filter(z => z.p?.area || z.p?.pair).length > 1) { const k = Math.min(1, 1250 / Math.max(W, H)), [d, x] = canvas(Math.round(W * k), Math.round(H * k)); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, d.width, d.height); const cm = 1200 / Math.max(d.width, d.height), R = TRACE.rooms(TRACE.read(grey(d), d.width, d.height, cm)).map(P => P.map(p => p.map(v => v / cm / k))); fit = COTES.scale(ink, W, H, texts, R.map(P => ({px2: M.area(P) * 1e4, has: (x, y) => M.inside([x, y], P)}))); }
+    /* pas de lignes de cotes : l'échelle vient des surfaces écrites, en relisant les pièces jusqu'à ce qu'elle se stabilise, puis des dimensions hors tout */
+    if (!fit && texts.filter(z => z.p?.area || z.p?.pair).length > 1) { tell(null); await pause(); const k = Math.min(1, 1250 / Math.max(W, H)), [d, x] = canvas(Math.round(W * k), Math.round(H * k)); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, d.width, d.height); const g1 = grey(d), big = Math.max(d.width, d.height); let box;
+      for (const m of [1200, 2200]) { let cm = m / big, f = null; for (let n = 0; n < 4; n++) { const R = TRACE.read(g1, d.width, d.height, cm), P = TRACE.rooms(R).map(P => P.map(p => p.map(v => v / cm / k))); f = COTES.scale(ink, W, H, texts, P.map(P => ({px2: M.area(P) * 1e4, has: (x, y) => M.inside([x, y], P)}))); await pause(); if (!alive()) return null; if (!f) break; const was = cm; cm = f.kx / k; if (Math.abs(cm / was - 1) < .02) { const r = TRACE.regions(R.L[0].m, R.w, R.h).L.filter(Boolean).sort((a, b) => b.n - a.n)[0]; f.box = {x: (r.x - R.pad) / k, y: (r.y - R.pad) / k, X: (r.X + 1 - R.pad) / k, Y: (r.Y + 1 - R.pad) / k}; break; } } if (f && !(fit?.n >= f.n)) fit = f; if (fit?.n > 2) break; }
+      if (fit?.box) fit = COTES.overall(fit, texts, fit.box); }
     return {texts, fit, off: COTES.wipe(ink, W, H, texts, fit?.dims)};
   }
   /* zone : [x, y, largeur, hauteur] en parts de la page, dessinée à pleine finesse */
@@ -38,7 +41,7 @@ const Scan = (() => {
     const id = ++job, isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name); if (f.size > 8e7) return App.toast('Ce fichier dépasse 80 Mo : enregistrez-le en plus petit et réessayez.');
     UI.open('<h2>Ouverture du plan…</h2><p class="mute">Quelques secondes.</p>'); await pause();
     try {
-      if (!isPdf) { const c = await shot(f); if (id === job) crop({c, photo: true}); return; }
+      if (!isPdf) { const c = await shot(f); if (id === job) crop({c, photo: true, q: sheet(c)}); return; }
       let lib; try { lib = await loadPdf(); } catch { throw Error('Le lecteur de PDF n’a pas pu se charger. Faites une capture d’écran du plan et importez l’image.'); }
       let doc; try { doc = await lib.getDocument({data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false, disableFontFace: false}).promise; } catch (e) { throw Error(e?.name === 'PasswordException' ? 'Ce PDF est protégé par un mot de passe.' : 'Ce PDF est illisible.'); }
       const c = await page(doc, 1); if (id === job) crop({c, doc, n: 1});
@@ -64,6 +67,13 @@ const Scan = (() => {
   }
   const steps = n => `<p class="stp" aria-label="Étape ${n} sur 2"><i class="on"></i><i${n > 1 ? ' class="on"' : ''}></i></p>`;
 
+  /* Feuille claire sur fond sombre (capture d'écran, photo sur une table) : ses 4 coins, ou null */
+  function sheet(c) {
+    const k = 240 / Math.max(c.width, c.height), [d, x] = canvas(Math.max(8, Math.round(c.width * k)), Math.max(8, Math.round(c.height * k))), w = d.width, h = d.height; x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, w, h); const g = grey(d), s = [...g].sort((a, b) => a - b), top = s[s.length * .97 | 0], m = g.map(v => v > top * .72 ? 1 : 0), {id, L} = TRACE.regions(m, w, h), i = L.reduce((b, r, i) => r && r.n > (L[b]?.n || 0) ? i : b, 0), r = L[i]; if (!r || top < 90) return null;
+    const P = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => { let e = 1e9, p; for (let y = r.y; y <= r.Y; y++) for (let x = r.x; x <= r.X; x++) if (id[y * w + x] === i && x * a + y * b < e) { e = x * a + y * b; p = [x + (a < 0 ? 1 : 0), y + (b < 0 ? 1 : 0)]; } return p; }), S = M.area(P) * 1e4; if (S < w * h * .08 || S > w * h * .93 || r.n < S * .55) return null;
+    const mid = [0, 1].map(i => P.reduce((s, p) => s + p[i], 0) / 4); let out = 0, dark = 0; P.forEach((p, i) => { const q = P[(i + 1) % 4]; for (let t = .1; t < .95; t += .05) { const X = p[0] + (q[0] - p[0]) * t, Y = p[1] + (q[1] - p[1]) * t, l = Math.hypot(X - mid[0], Y - mid[1]), u = Math.round(X + (X - mid[0]) / l * 5), v = Math.round(Y + (Y - mid[1]) / l * 5); if (u < 0 || v < 0 || u >= w || v >= h) continue; out++; if (!m[v * w + u]) dark++; } }); if (!out || dark < out * .85) return null;
+    const Q = P.map(p => [p[0] / k, p[1] / k].map((v, i) => M.clamp(v, 0, i ? c.height : c.width))), flat = Q.every((p, i) => Math.abs(p[0] - Q[[3, 2, 1, 0][i]][0]) < 3 / k && Math.abs(p[1] - Q[[1, 0, 3, 2][i]][1]) < 3 / k), e = 1.2 / k; if (flat) { const [a, b, C, D] = [Math.min(Q[0][0], Q[3][0]), Math.min(Q[0][1], Q[1][1]), Math.max(Q[1][0], Q[2][0]), Math.max(Q[2][1], Q[3][1])].map((v, i) => i < 2 ? (v > e ? v + e : 0) : (v < (i > 2 ? c.height : c.width) - e ? v - e : i > 2 ? c.height : c.width)); return [[a, b], [C, b], [C, D], [a, D]]; } return TRACE.quadOk(Q, c.width, c.height) ? Q : null;
+  }
   /* ---------- étape 1 : cadrer et redresser ---------- */
   function crop(o) {
     const {c} = o, W = c.width, H = c.height; o.q ??= [[0, 0], [W, 0], [W, H], [0, H]]; const Q = o.q, full = () => Q.every((p, i) => p[0] === [0, W, W, 0][i] && p[1] === [0, 0, H, H][i]);
@@ -87,10 +97,10 @@ const Scan = (() => {
   /* ---------- étape 2 : cotes lues sur le plan ---------- */
   async function measure(o) {
     const id = ++job, {c} = o, W = c.width, H = c.height; UI.open(`${steps(2)}<h2>Lecture des cotes…</h2><p class="mute" id="rd">Quelques secondes la première fois.</p><div class="acts"><button class="btn" id="dno">Donner l’échelle moi-même</button></div>`); $('dno').onclick = () => { job++; scale(o); }; await pause();
-    let r; try { r = await decode(c, v => { if ($('rd')) $('rd').textContent = `${v.done} textes lus sur ${v.of}`; }, () => id === job); } catch { if (id === job) scale({...o, note: 'La lecture automatique des cotes n’a pas pu démarrer sur cet appareil.'}); return; } if (id !== job) return;
+    let r; try { r = await decode(c, v => { if ($('rd')) $('rd').textContent = v ? `${v.done} textes lus sur ${v.of}` : 'Calcul de l’échelle à partir des surfaces…'; }, () => id === job); } catch { if (id === job) scale({...o, note: 'La lecture automatique des cotes n’a pas pu démarrer sur cet appareil.'}); return; } if (id !== job) return;
     const f = r?.fit, k = f && [f.kx, f.ky]; if (!f || Math.max(W * f.kx, H * f.ky) > 30000 || Math.min(W * f.kx, H * f.ky) < 50) return scale({...o, note: r?.texts.some(z => z.p?.len) ? 'Les cotes lues ne concordent pas assez pour en déduire l’échelle.' : 'Aucune cote lisible trouvée sur ce plan.'});
     const has = App.st.rooms.length + App.st.items.length > 0, sure = f.by === 'surfaces' ? f.n > 2 : f.n > 3 || f.n >= f.total * .7, u = Math.max(W, H) / 640, vals = [...new Set(f.used.map(c => nb(c.cm / 100, 2)))];
-    UI.open(`${steps(2)}<h2>${f.by === 'surfaces' ? 'Surfaces lues' : 'Cotes lues'}</h2><p>${f.by === 'surfaces' ? `Échelle déduite de ${f.n} surfaces écrites sur le plan.` : `<b>${f.n} cotes concordent</b> sur ${f.total} lues : ${vals.join(', ')} m.`}</p>${sure ? '' : '<p class="note">Peu de cotes concordent : comparez bien les traits verts avec le plan.</p>'}
+    UI.open(`${steps(2)}<h2>${f.by === 'surfaces' ? 'Surfaces lues' : 'Cotes lues'}</h2><p>${f.by === 'surfaces' ? `Échelle déduite de ${f.n} surfaces écrites sur le plan${f.used.length ? `, vérifiée avec ${f.used.length > 1 ? 'les cotes' : 'la cote'} ${vals.join(' et ')} m` : ''}.` : `<b>${f.n} cotes concordent</b> sur ${f.total} lues : ${vals.join(', ')} m.`}</p>${sure ? '' : '<p class="note">Peu de cotes concordent : comparez bien les traits verts avec le plan.</p>'}
       <div class="board"><svg viewBox="0 0 ${W} ${H}" style="aspect-ratio:${W}/${H};width:min(100%,calc(${small.matches ? 36 : 46}dvh * ${W / H}))"><image href="${c.toDataURL('image/jpeg', .85)}" width="${W}" height="${H}"/>${f.used.map(q => { const [x, y, X, Y] = q.v ? [q.c, q.a, q.c, q.b] : [q.a, q.c, q.b, q.c]; return `<path class="got" stroke-width="${2.6 * u}" d="M${x} ${y}L${X} ${Y}"/><circle class="got" cx="${x}" cy="${y}" r="${3.4 * u}"/><circle class="got" cx="${X}" cy="${Y}" r="${3.4 * u}"/>`; }).join('')}</svg></div>
       ${has ? `<label for="to">Où le poser ?<select id="to"><option value="new">Dans un nouveau projet</option><option value="here">Sous « ${esc(App.st.name)} »</option></select></label>` : ''}
       <div class="acts wrap"><button class="btn" id="dno">Retour</button><button class="btn" id="man">Régler moi-même</button><button class="btn pri" id="dok">Tracer les pièces</button></div>`);
@@ -166,19 +176,22 @@ const Scan = (() => {
     const R = M.orient(out.map(p => p.map(Math.round))); return M.validRoom(R) ? R : (Q.length > 2 && M.validRoom(M.orient(Q.map(p => p.map(Math.round))))) ? M.orient(Q.map(p => p.map(Math.round))) : null;
   }
   const taken = (P, rooms) => { const c = M.centroid(P); return rooms.some(r => M.inside(c, r.pts) || M.inside(M.centroid(r.pts), P)); };
-  function create(L, I) {
+  function create(L, I, R) {
     const st = App.st, N = []; let k = st.rooms.length + 1; N.off = [];
-    const free = n => { if (!st.rooms.some(r => r.name === n)) return n; let i = 2; while (st.rooms.some(r => r.name === `${n} ${i}`)) i++; return `${n} ${i}`; }; for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { let pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; if (I?.used.length) { const s = COTES.snap(pts, I.used); if (s.n && M.validRoom(s.pts)) pts = s.pts; }
-      const Z = (I?.texts || []).filter(z => M.inside(z.at, pts)), t = COTES.label(Z), m = Z.filter(z => z.p?.area > .5); while (st.rooms.some(r => r.name === `Pièce ${k}`)) k++; const r = M.newRoom(t ? free(t.name) : `Pièce ${k}`, t ? t.type : 'Autre', pts); st.rooms.push(r); N.push(r); if (m.length === 1 && Math.abs(M.area(pts) / m[0].p.area - 1) > .08) N.off.push(`${r.name} (${nb(m[0].p.area, 1)} m² écrits, ${nb(M.area(pts), 1)} tracés)`); } return N;
+    const free = n => { if (!st.rooms.some(r => r.name === n)) return n; n = n.replace(/ \d+$/, ''); let i = 2; while (st.rooms.some(r => r.name === `${n} ${i}`)) i++; return `${n} ${i}`; }; const b = st.bg, said = P => (I?.texts || []).filter(z => z.p?.area > .5 && M.inside(z.at, P.map(p => [p[0] + b.x, p[1] + b.y]))).reduce((s, z) => s + z.p.area, 0), wrong = (P, a) => Math.abs(M.area(P) / a - 1);
+    /* isolant exclu quand la surface écrite le confirme ; deux confirmations valent pour les pièces à la surface illisible */
+    if (R) { const C = L.map(P => { const a = said(P), Q = TRACE.lining(R, P); return {P, Q, known: a && wrong(P, a) < .3, ok: a && Q !== P && wrong(Q, a) < wrong(P, a) * .6}; }), all = C.filter(c => c.ok).length > 1; L = C.map(c => c.ok || all && !c.known ? c.Q : c.P); }
+    for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { let pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; if (I?.used.length) { const s = COTES.snap(pts, I.used); if (s.n && M.validRoom(s.pts)) pts = s.pts; }
+      const Z = (I?.texts || []).filter(z => M.inside(z.at, pts)), t = COTES.label(Z), m = Z.filter(z => z.p?.area > .5); while (st.rooms.some(r => r.name === `Pièce ${k}`)) k++; const r = M.newRoom(t ? free(t.name) : `Pièce ${k}`, t ? t.type : 'Autre', pts); st.rooms.push(r); N.push(r); if (m.length && Math.abs(M.area(pts) / m.reduce((s, z) => s + z.p.area, 0) - 1) > .08) N.off.push(`${r.name} (${nb(m.reduce((s, z) => s + z.p.area, 0), 1)} m² écrits, ${nb(M.area(pts), 1)} tracés)`); } return N;
   }
   const all = () => busy(async () => {
-    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L, await notes());
+    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L, await notes(), R);
     if (!N.length) return App.toast(st.rooms.length && L.length ? 'Toutes les pièces reconnues sont déjà tracées.' : 'Aucune pièce fermée reconnue. Vérifiez l’échelle, essayez « Toucher une pièce », ou tracez-les avec « Forme libre ».');
     if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. ${N.off.length ? `À vérifier : ${N.off.slice(0, 3).join(', ')}.` : 'Comparez avec l’image : touchez une pièce pour corriger son nom ou ses murs.'}`, {undo: true});
   });
   const tap = p => busy(async () => {
     const st = App.st, b = st.bg, R = await reading(); if (st !== App.st || !b) return; if (!R) return lost(); const x = (p[0] - b.x) / R.cm, y = (p[1] - b.y) / R.cm, P = TRACE.roomAt(R, x, y); if (!P) return App.toast('Pas de pièce fermée à cet endroit. Tracez-la avec « Pièce » ou « Forme libre ».');
-    const N = create([P], await notes()); if (!N.length) return App.toast('Cette pièce est déjà tracée, ou chevauche sa voisine.'); Plan.setTool(null); App.sel = {t: 'room', id: N[0].id}; App.commit(); App.openInsp(); App.toast(`« ${N[0].name} » créée, ${nb(M.area(N[0].pts), 1)} m². Vérifiez ses murs et donnez-lui un nom.`, {undo: true});
+    const N = create([P], await notes(), R); if (!N.length) return App.toast('Cette pièce est déjà tracée, ou chevauche sa voisine.'); Plan.setTool(null); App.sel = {t: 'room', id: N[0].id}; App.commit(); App.openInsp(); App.toast(`« ${N[0].name} » créée, ${nb(M.area(N[0].pts), 1)} m². Vérifiez ses murs et donnez-lui un nom.`, {undo: true});
   });
   const lost = () => App.toast('L’image du plan n’est plus dans ce navigateur. Réimportez-la avec « Remplacer ».');
 

@@ -5,20 +5,20 @@ const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 const med = L => L.slice().sort((a, b) => a - b)[L.length >> 1];
 
 /* ---------- où sont les textes ---------- */
-/* Groupes de caractères : {x, y, w, h, v} ; v = 1 pour un texte écrit de bas en haut */
-function words(ink, w, h) {
+/* Groupes de caractères : {x, y, w, h, v} ; v = 1 pour un texte écrit de bas en haut. glued : lettres floues qui se touchent, admises jusqu'à la longueur d'un mot */
+function words(ink, w, h, glued) {
   const {id, L} = T.regions(ink, w, h), top = Math.max(16, Math.max(w, h) / 22), C = [];
-  L.forEach((r, i) => { if (!r) return; const a = r.X - r.x + 1, b = r.Y - r.y + 1; if (Math.max(a, b) < 6 && Math.max(a, b) > 1 || Math.max(a, b) >= 6 && Math.max(a, b) <= top && r.n > 5) C.push({x: r.x, y: r.y, X: r.X + 1, Y: r.Y + 1, w: a, h: b, n: r.n, id: i, big: Math.max(a, b) >= 6}); });
+  L.forEach((r, i) => { if (!r) return; const a = r.X - r.x + 1, b = r.Y - r.y + 1; if (Math.max(a, b) < 6 && Math.max(a, b) > 1 || Math.max(a, b) >= 6 && (Math.max(a, b) <= top || glued && Math.min(a, b) <= top && Math.max(a, b) <= top * 6 && r.n > a * b * .18) && r.n > 5) C.push({x: r.x, y: r.y, X: r.X + 1, Y: r.Y + 1, w: a, h: b, n: r.n, id: i, big: Math.max(a, b) >= 6}); });
   /* un sens : 0 à l'horizontale, 1 en tournant les axes */
   const flow = v => {
-    const A = C.filter(c => c.big).map(c => v ? {a: c.y, A: c.Y, b: c.x, B: c.X, c} : {a: c.x, A: c.X, b: c.y, B: c.Y, c}).filter(q => { const t = q.B - q.b, l = q.A - q.a; return t >= 8 && l <= t * 1.7; }).sort((p, q) => p.a - q.a), up = A.map((_, i) => i), root = i => up[i] === i ? i : up[i] = root(up[i]);
+    const A = C.filter(c => c.big).map(c => v ? {a: c.y, A: c.Y, b: c.x, B: c.X, c} : {a: c.x, A: c.X, b: c.y, B: c.Y, c}).filter(q => { const t = q.B - q.b, l = q.A - q.a; return t >= 8 && t <= top && l <= t * (glued ? 9 : 1.7); }).sort((p, q) => p.a - q.a), up = A.map((_, i) => i), root = i => up[i] === i ? i : up[i] = root(up[i]);
     for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const p = A[i], q = A[j], t = Math.max(p.B - p.b, q.B - q.b); if (q.a - p.A > t * 1.1) { if (q.a - p.a > top * 3) break; continue; } const o = Math.min(p.B, q.B) - Math.max(p.b, q.b); if (o > .6 * Math.min(p.B - p.b, q.B - q.b) && Math.min(p.B - p.b, q.B - q.b) > .5 * t) up[root(j)] = root(i); }
     const G = new Map(); A.forEach((q, i) => { const k = root(i); (G.get(k) || G.set(k, []).get(k)).push(q); }); return [...G.values()].map(g => ({g, v}));
   };
   /* chaque caractère va au plus long de ses deux groupes */
-  const all = [...flow(0), ...flow(1)].filter(o => o.g.length > 1).sort((a, b) => b.g.length - a.g.length || a.v - b.v), used = new Set(), out = [];
+  const all = [...flow(0), ...flow(1)].map(o => { const f = o.g, t = med(f.map(q => q.B - q.b)); return {...o, r: (Math.max(...f.map(q => q.A)) - Math.min(...f.map(q => q.a))) / t}; }).filter(o => o.g.length > 1 || glued && o.r > 1.6).sort(glued ? (a, b) => b.r - a.r : (a, b) => b.g.length - a.g.length || a.v - b.v), used = new Set(), out = [];
   for (const {g, v} of all) {
-    const f = g.filter(q => !used.has(q.c)); if (f.length < 2 || f.length < g.length * .6) continue; f.forEach(q => used.add(q.c)); const t = med(f.map(q => q.B - q.b)), a = Math.min(...f.map(q => q.a)), A = Math.max(...f.map(q => q.A)), b = Math.min(...f.map(q => q.b)), B = Math.max(...f.map(q => q.B)); if (B - b > t * 2.2) continue;
+    const f = g.filter(q => !used.has(q.c)); if (!f.length || !glued && f.length < 2 || f.length < g.length * .6) continue; f.forEach(q => used.add(q.c)); const t = med(f.map(q => q.B - q.b)), a = Math.min(...f.map(q => q.a)), A = Math.max(...f.map(q => q.A)), b = Math.min(...f.map(q => q.b)), B = Math.max(...f.map(q => q.B)); if (B - b > t * 2.2) continue;
     /* virgules et points au pied des chiffres, accents, exposants */
     const ids = new Set(f.map(q => q.c.id)); for (const c of C) { const [p, P, q, Q] = v ? [c.y, c.Y, c.x, c.X] : [c.x, c.X, c.y, c.Y]; if (p >= a - t * .3 && P <= A + t * .9 && q >= b - t * .35 && Q <= B + t * .45) ids.add(c.id); }
     out.push({x: v ? b : a, y: v ? a : b, w: v ? B - b : A - a, h: v ? A - a : B - b, v, t, n: f.length, ids});
@@ -42,20 +42,20 @@ function crop(gray, w, h, id, z, turn = -1) {
 /* ---------- ce qu'ils disent ---------- */
 /* « 5,20 », « 5.20 m », « 5m20 », « 520 », « 5200 » → longueurs possibles en cm ; « 21,84 m² » → surface ; « 5,00 x 4,48 » → deux longueurs */
 function parse(s) {
-  const t = norm(s).replace(/[|!\[\]{}'’`"“”‘]/g, ' ').replace(/(\d)\s*[,.;:]\s*(\d)/g, '$1.$2').replace(/(\d)\s*°/g, '$1').replace(/²/g, '2').replace(/\s+/g, ' ').trim(), num = x => { const v = +x; return x.includes('.') ? v * 100 : NaN; };
-  let m = t.match(/(\d{1,3}(?:\.\d{1,2})?)\s*m\s*[2z?*](?!\d)/); if (m) return {area: +m[1]};
+  const t = norm(s).replace(/[|!\[\]{}'’`"“”‘]/g, ' ').replace(/(\d)\s*[,.;:]\s*(\d)/g, '$1.$2').replace(/m\s*[°º*?³]+/g, 'm2').replace(/(\d)\s*°/g, '$1').replace(/^(\D{0,2}\d{1,2}) (\d{2})(?= ?m)/, '$1.$2').replace(/(\d)[ .]?[do0]{2} ?m\b/g, '$1.00m').replace(/²/g, '2').replace(/\s+/g, ' ').trim(), num = x => { const v = +x; return x.includes('.') ? v * 100 : NaN; };
+  let m = t.match(/(?<!\d)(\d{1,3}(?:\.\d{1,2})?)\s*m\s*[2z?*7](?!\d)/); if (m) return {area: /^\d{3}$/.test(m[1]) ? +m[1] / 100 : +m[1]}; m = t.match(/^\D{0,2}(\d{3,4})\s*m\s*[2z?*7]\D{0,2}$/); if (m) return {area: +m[1] / 100};
   m = t.match(/(\d{1,2}\.\d{1,2})\s*m?\s*[x×*]\s*(\d{1,2}\.\d{1,2})/); if (m) return {pair: [num(m[1]), num(m[2])]};
   m = t.match(/^\D{0,2}(\d{1,2})\s*m\s*(\d{2})\D{0,2}$/); if (m) return {len: [+m[1] * 100 + +m[2]]};
   m = t.match(/^\D{0,2}(\d{1,2}\.\d{1,3})\s*(m|cm)?\D{0,2}$/); if (m) return {len: [m[2] === 'cm' ? +m[1] : num(m[1])]};
   m = t.match(/^\D{0,1}(\d{2,5})\s*(mm|cm|m)?\D{0,1}$/); if (m) { const v = +m[1]; return {len: m[2] === 'mm' ? [v / 10] : m[2] === 'cm' ? [v] : v >= 2500 ? [v / 10, v] : v >= 100 ? [v, v / 10] : [v]}; }
   return null;
 }
-const NAMES = [['Salle de bain', /salle de? ?bain|\bsdb\b|s\.? ?d\.? ?b\b|salle d.?eau|\bsde\b|\bbains?\b|bathroom|shower/], ['WC', /^\W*w\.? ?c\W*$|toilet|\bwc\b/], ['Cuisine', /cuisine|kitchen|\bcuis\b/], ['Chambre', /chamb|bedroom|\bch\.? ?\d|suite/], ['Bureau', /bureau|\bstudy|office/], ['Entrée', /entree|\ben ?t?r? ?e?e\b|\bhall\b|degagement|couloir|\bdgt\b|palier|entry/], ['Dressing', /dress|penderie|wardrobe/], ['Séjour', /sejour|salon|living|salle a manger|piece de vie|piece a vivre|dining/]];
-const ACC = {sejour: 'Séjour', entree: 'Entrée', degagement: 'Dégagement', cellier: 'Cellier', garage: 'Garage', buanderie: 'Buanderie', placard: 'Placard', rangement: 'Rangement', terrasse: 'Terrasse', balcon: 'Balcon', veranda: 'Véranda'};
+const NAMES = [['Salle de bain', /salle de? ?bain|\bsdb\b|s\.? ?d\.? ?b\b|salle d.?eau|\bs[da][e£]|\bbains?\b|bathroom|shower/], ['WC', /^\W*w\.? ?c\W*$|toilet|\bwc\b/], ['Cuisine', /cuisine|kitchen|\bcuis\b/], ['Chambre', /chamb|bedroom|\bch\.? ?\d|suite/], ['Bureau', /bureau|\bstudy|office/], ['Entrée', /entree|\ben ?t?r? ?e?e\b|\bhall\b|degagement|couloir|\bdgt\b|palier|entry/], ['Dressing', /dress|penderie|wardrobe/], ['Séjour', /sejour|salon|living|salle a manger|piece de vie|piece a vivre|dining/]];
+const ACC = {sejour: 'Séjour', entree: 'Entrée', degagement: 'Dégagement', cellier: 'Cellier', garage: 'Garage', buanderie: 'Buanderie', placard: 'Placard', rangement: 'Rangement', terrasse: 'Terrasse', balcon: 'Balcon', commun: 'Partie commune', 'piece de vie': 'Pièce de vie', veranda: 'Véranda'};
 /* « CHAMBRE 1 » → {type: 'Chambre', name: 'Chambre 1'} */
 function name(s) {
-  const t = norm(s).replace(/[^a-z0-9 .'’/-]/g, ' ').replace(/\s+/g, ' ').trim(); if (!/[a-z]{2}|^w\.? ?c/.test(t)) return null; if (/sejour|salon|living|piece (de|a) vi/.test(t) && /cuis|kitchen/.test(t)) return {type: 'Séjour', name: 'Séjour cuisine'}; const hit = NAMES.find(n => n[1].test(t)), a = Object.keys(ACC).find(k => t.includes(k)); if (!hit && !a) return null;
-  const d = t.match(/\b(\d)\b/), type = hit ? hit[0] : 'Autre'; let n = a && (!hit || type !== 'Séjour' || a === 'sejour') ? ACC[a] : type; if (type === 'Séjour' && /salon/.test(t) && a !== 'sejour') n = 'Salon'; if (type === 'Salle de bain' && /eau|sde|shower/.test(t)) n = 'Salle d’eau'; return {type, name: n + (d ? ' ' + d[1] : '')};
+  const t = norm(s).replace(/[^a-z0-9£ .'’/-]/g, ' ').replace(/\s+/g, ' ').trim(); if (!/[a-z]{2}|^w\.? ?c/.test(t)) return null; if (/sejour|salon|living|piece (de|a) vi/.test(t) && /cuis|kitchen/.test(t)) return {type: 'Séjour', name: 'Séjour cuisine'}; const hit = NAMES.find(n => n[1].test(t)), a = Object.keys(ACC).find(k => t.includes(k)); if (!hit && !a) return null;
+  const d = t.match(/\b(\d)\b/), type = hit ? hit[0] : 'Autre'; let n = a && (!hit || type !== 'Séjour' || a === 'sejour') ? ACC[a] : type; if (type === 'Séjour' && /salon/.test(t) && a !== 'sejour') n = 'Salon'; if (type === 'Salle de bain' && /eau|\bs[da][e£]|shower/.test(t)) n = 'Salle d’eau'; return {type, name: n + (d ? ' ' + d[1] : '')};
 }
 
 /* ---------- échelle ---------- */
@@ -95,7 +95,13 @@ function scale(ink, w, h, texts, rooms = []) {
 }
 /* À défaut : surfaces écrites dans des pièces déjà cernées. rooms : [{pts, px2}] en pixels */
 function surfaces(texts, rooms) {
-  const R = []; for (const r of rooms) { const z = texts.filter(z => (z.p?.area > 1 || z.p?.pair) && r.has(z.x + z.w / 2, z.y + z.h / 2)); if (z.length === 1) R.push(Math.sqrt((z[0].p.area ? z[0].p.area * 1e4 : z[0].p.pair[0] * z[0].p.pair[1]) / r.px2)); } if (R.length < 2) return null; const k = med(R), ok = R.filter(v => Math.abs(v / k - 1) < .06); return ok.length >= 2 && ok.length >= R.length / 2 ? {kx: k, ky: k, n: ok.length, total: R.length, used: [], by: 'surfaces'} : null;
+  const R = []; for (const r of rooms) { const z = texts.filter(z => (z.p?.area > 1 || z.p?.pair) && r.has(z.x + z.w / 2, z.y + z.h / 2)); if (z.length) R.push(Math.sqrt(z.reduce((s, z) => s + (z.p.area ? z.p.area * 1e4 : z.p.pair[0] * z.p.pair[1]), 0) / r.px2)); }
+  const ok = R.map(k => R.filter(v => Math.abs(v / k - 1) < .06)).sort((a, b) => b.length - a.length)[0]; return ok?.length >= 2 && ok.length >= R.length / 2 ? {kx: med(ok), ky: med(ok), n: ok.length, total: R.length, used: [], by: 'surfaces'} : null;
+}
+/* Cotes hors tout écrites sans trait, aux angles du bâtiment : box = {x, y, X, Y}, son emprise en points */
+function overall(fit, texts, box) {
+  const used = []; for (const v of [0, 1]) { const [a, b, c] = v ? [box.y, box.Y, box.x] : [box.x, box.X, box.y], L = texts.filter(z => z.p?.len && z.v === v).flatMap(z => z.p.len.map(cm => ({v, a, b, c, cm, e: Math.abs(cm / (b - a) / (v ? fit.ky : fit.kx) - 1)}))).filter(o => o.e < .05).sort((p, q) => p.e - q.e); if (L[0]) used.push(L[0]); }
+  if (!used.length) return fit; const k = v => { const o = used.find(o => o.v === v); return o && o.cm / (o.b - o.a); }; return {...fit, kx: k(0) || k(1), ky: k(1) || k(0), used};
 }
 /* Image agrandie : les petites écritures se découpent mal en dessous d'une quinzaine de points */
 function grow(g, w, h, k) {
@@ -104,12 +110,16 @@ function grow(g, w, h, k) {
   return {g: o, w: W, h: H};
 }
 /* Tous les textes du plan. ocr({g, w, h}) → [texte, confiance 0-100]. Positions rendues dans l'image d'origine. */
-function* texts(gray, w, h, ocr, max = 600) {
-  const k = Math.min(2.5, Math.max(1, 2800 / Math.max(w, h))), G = k > 1.05 ? grow(gray, w, h, k) : {g: gray, w, h}, q = k > 1.05 ? k : 1, {list, id} = words(T.ink(G.g, G.w, G.h), G.w, G.h), out = [];
-  for (const [i, z] of list.slice(0, max).entries()) {
-    let [s, c] = ocr(crop(G.g, G.w, G.h, id, z)), p = parse(s), n = name(s);
-    if (z.v && !p && !n && c < 85) { const r = ocr(crop(G.g, G.w, G.h, id, z, 1)); if (parse(r[0]) || name(r[0])) { [s, c] = r; p = parse(s); n = name(s); } }
-    out.push({x: z.x / q, y: z.y / q, w: z.w / q, h: z.h / q, t: z.t / q, v: z.v, s, c, p: c < 25 ? null : p, name: c < 20 ? null : n}); yield {done: i + 1, of: list.length};
+function* texts(gray, w, h, ocr, max = 500) {
+  const k = Math.min(2.5, Math.max(1, 2800 / Math.max(w, h))), G = k > 1.05 ? grow(gray, w, h, k) : {g: gray, w, h}, q = k > 1.05 ? k : 1, out = [];
+  /* deux découpages : lettres séparées, puis lettres floues qui se touchent */
+  const P = [[T.ink(G.g, G.w, G.h)], [T.ink(G.g, G.w, G.h, 205), true]].map(([m, glued]) => words(m, G.w, G.h, glued)), of = P.reduce((n, p) => n + Math.min(max, p.list.length), 0); let done = 0;
+  const holds = (a, b) => { const x = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), y = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return x > 0 && y > 0 && x * y > .5 * Math.min(a.w * a.h, b.w * b.h); };
+  for (const [n, {list, id}] of P.entries()) for (const z of list.slice(0, max)) {
+    done++; const box = {x: z.x / q, y: z.y / q, w: z.w / q, h: z.h / q}, dup = out.filter(o => holds(o, box)); if (n && dup.some(o => (o.p || o.name) && o.c > 75 && o.w * o.h > box.w * box.h * .8)) continue;
+    let [s, c] = ocr(crop(G.g, G.w, G.h, id, z)), p = parse(s), m = name(s);
+    if (z.v && !p && !m && c < 85) { const r = ocr(crop(G.g, G.w, G.h, id, z, 1)); if (parse(r[0]) || name(r[0])) { [s, c] = r; p = parse(s); m = name(s); } }
+    const t = {...box, t: z.t / q, v: z.v, s, c, p: c < 25 ? null : p, name: c < 20 ? null : m}, worth = o => (o.p || o.name ? 100 : 0) + o.c + 60 * Math.min(1, o.w * o.h / (t.w * t.h)); if (dup.length) { if (dup.some(o => worth(o) >= (t.p || t.name ? 160 : 60) + c)) continue; for (const o of dup) out.splice(out.indexOf(o), 1); } out.push(t); yield {done, of};
   }
   return out;
 }
@@ -135,9 +145,9 @@ function snap(pts, used, tol = 9) {
 }
 /* Nom et type d'une pièce d'après les textes qu'elle contient */
 function label(Z) {
-  const N = Z.filter(z => z.name).sort((a, b) => b.t * (b.c + 50) - a.t * (a.c + 50)).map(z => z.name); if (!N.length) { const L = Z.filter(z => !z.p && !z.v && /[a-zà-ÿ]{2}/i.test(z.s)).sort((a, b) => a.x - b.x), a = L[0], b = L[1]; return L.length === 2 && Math.abs(a.y + a.h - b.y - b.h) < a.t ? name(a.s + ' ' + b.s) : null; }
+  const N = Z.filter(z => z.name).sort((a, b) => b.t * (b.c + 50) - a.t * (a.c + 50)).map(z => z.name); if (!N.length) { const L = Z.filter(z => !z.p && !z.v && z.c > 60 && /[a-zà-ÿ]{2}/i.test(z.s)).sort((a, b) => a.x - b.x), a = L[0], b = L[1]; return L.length === 2 && Math.abs(a.y + a.h - b.y - b.h) < a.t ? name(a.s + ' ' + b.s) : null; }
   if (N.some(n => n.type === 'Séjour') && N.some(n => n.type === 'Cuisine')) return {type: 'Séjour', name: 'Séjour cuisine'}; return N[0];
 }
-const api = {wipe, score, label, snap, texts, words, crop, parse, name, lines, marks, scale};
+const api = {overall, wipe, score, label, snap, texts, words, crop, parse, name, lines, marks, scale};
 if (typeof module !== 'undefined') module.exports = api; else root.COTES = api;
 })(this);

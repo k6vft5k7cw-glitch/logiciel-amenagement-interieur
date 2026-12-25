@@ -46,7 +46,7 @@ const keep = (m, w, h, nx, ny) => { const a = nx >> 1, b = ny >> 1; return dilat
 const fill = (m, w, h, nx, ny) => { const a = Math.ceil(nx / 2), b = Math.ceil(ny / 2); return erode(dilate(m, w, h, a, b), w, h, a, b); };
 
 /* Image grise → encre, malgré les ombres : chaque point est comparé au papier qui l'entoure */
-function ink(g, w, h) {
+function ink(g, w, h, soft) {
   const B = Math.max(8, Math.round(Math.max(w, h) / 60)), W = Math.ceil(w / B), H = Math.ceil(h / B), M = new Float32Array(W * H), N = new Float32Array(W * H), hist = new Uint32Array(256);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { hist.fill(0); let n = 0; for (let y = Y * B; y < Math.min(h, (Y + 1) * B); y++) for (let x = X * B; x < Math.min(w, (X + 1) * B); x++) { hist[g[y * w + x]]++; n++; } let v = 255, s = 0; while (v > 0 && (s += hist[v]) < n * .1) v--; M[Y * W + X] = v; }
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { let v = 0; for (let y = Math.max(0, Y - 3); y <= Math.min(H - 1, Y + 3); y++) for (let x = Math.max(0, X - 3); x <= Math.min(W - 1, X + 3); x++) v = Math.max(v, M[y * W + x]); N[Y * W + X] = Math.max(40, v); }
@@ -54,7 +54,7 @@ function ink(g, w, h) {
   for (let y = 0, i = 0; y < h; y++) { const fy = Math.min(H - 1.001, Math.max(0, (y + .5) / B - .5)), Y = fy | 0, b = fy - Y, Y1 = Math.min(H - 1, Y + 1); for (let x = 0; x < w; x++, i++) { const fx = Math.min(W - 1.001, Math.max(0, (x + .5) / B - .5)), X = fx | 0, a = fx - X, X1 = Math.min(W - 1, X + 1), p = (N[Y * W + X] * (1 - a) + N[Y * W + X1] * a) * (1 - b) + (N[Y1 * W + X] * (1 - a) + N[Y1 * W + X1] * a) * b; hist[r[i] = Math.min(255, g[i] / p * 255) | 0]++; } }
   let sum = 0, n = w * h, sb = 0, nb = 0, best = 0, t = 128; for (let i = 0; i < 256; i++) sum += i * hist[i];                 // seuil d'Otsu
   for (let i = 0; i < 256; i++) { nb += hist[i]; if (!nb || nb === n) continue; sb += i * hist[i]; const d = sb / nb - (sum - sb) / (n - nb), v = nb * (n - nb) * d * d; if (v > best) { best = v; t = i; } }
-  t = Math.min(185, Math.max(105, t)); for (let i = 0; i < n; i++) r[i] = r[i] <= t ? 1 : 0; return r;
+  t = soft || Math.min(185, Math.max(105, t)); for (let i = 0; i < n; i++) r[i] = r[i] <= t ? 1 : 0; return r;
 }
 /* Régions d'un masque, voisinage à 4 : numéro par pixel (à partir de 1) et {n, x, y, X, Y} */
 function regions(m, w, h) {
@@ -148,7 +148,7 @@ function read(src, w0, h0, cm) {
   const pad = Math.round(130 / cm), w = w0 + 2 * pad, h = h0 + 2 * pad, black = ink(src, w0, h0), dark = new Uint8Array(w * h); for (let y = 0; y < h0; y++) dark.set(black.subarray(y * w0, (y + 1) * w0), (y + pad) * w + pad);   // du vide autour : le dehors
   const L = walls(dark, w, h, cm).map((m, i) => { const rooms = scan(m, w, h, cm).filter(({z}) => z.x > pad - 6 && z.y > pad - 6 && z.x + z.w < w - pad + 6 && z.y + z.h < h - pad + 6); return {m, i, rooms, a: rooms.reduce((s, r) => s + r.a, 0)}; }), top = Math.max(...L.map(l => l.a));
   const [A, B] = L; let first = L.find(l => l.a >= .6 * top); if (first === A && B.rooms.length > A.rooms.length && B.a >= .9 * A.a) first = B;
-  return {w, h, cm, pad, L: [first, ...L.filter(l => l !== first)]};
+  return {w, h, cm, pad, pale: () => { const m = ink(src, w0, h0, 238), o = new Uint8Array(w * h); for (let y = 0; y < h0; y++) o.set(m.subarray(y * w0, (y + 1) * w0), (y + pad) * w + pad); return o; }, L: [first, ...L.filter(l => l !== first)]};
 }
 const shift = (P, d) => P && P.map(p => p.map(v => Math.round(v - d)));
 /* Pièce qui contient le point (en pixels), ou null */
@@ -161,6 +161,16 @@ function roomAt(R, x, y) {
   return null;
 }
 /* Toutes les pièces : celles de la meilleure lecture, complétées par celles que seule une autre a vues */
+/* Doublage isolant dessiné le long des murs : contour (cm) ramené à sa face intérieure */
+function lining(R, P) {
+  const pale = R.pale1 ??= R.pale(), n = P.length, sign = P.reduce((s, p, i) => { const q = P[(i + 1) % n]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? 1 : -1, move = P.map((p, i) => {
+    const q = P[(i + 1) % n], k = Math.abs(p[0] - q[0]) < 1 ? 0 : Math.abs(p[1] - q[1]) < 1 ? 1 : -1; if (k < 0) return [k, 0]; const dir = (k ? Math.sign(q[0] - p[0]) : -Math.sign(q[1] - p[1])) * sign, a = Math.min(p[1 - k], q[1 - k]), b = Math.max(p[1 - k], q[1 - k]), cut = Math.min(25, (b - a) * .2); if (b - a < 60) return [k, 0, dir, true];
+    const cov = d => { let on = 0, all = 0; for (let t = a + cut; t < b - cut; t += R.cm) { const u = p[k] + dir * d, x = Math.round((k ? t : u) / R.cm) + R.pad, y = Math.round((k ? u : t) / R.cm) + R.pad; all++; if (pale[y * R.w + x]) on++; } return all ? on / all : 0; };
+    let best = 0; for (let d = 5; d <= 24; d += R.cm) { if (cov(d) > .45) best = d; else if (d - (best || 5) > 3) break; } best = Math.max(0, best - R.cm); if (best < 4) return [k, 0, dir]; let hatch = 0, m = 0; for (let d = 2; d < best; d += R.cm) { hatch += cov(d); m++; } return [k, m && hatch / m > .3 ? best : 0, dir];
+  });
+  if (!move.some(m => m[1])) return P; const mean = Math.max(...move.map(m => m[1])); for (const m of move) if (m[3]) m[1] = mean;      // petits retours : comme les grands murs
+  return P.map((p, i) => { const o = p.slice(); for (const [k, d, dir] of [move[(i + n - 1) % n], move[i]]) if (k >= 0 && d) o[k] = p[k] + dir * d; return o; });
+}
 function rooms(R) {
   const seen = new Uint8Array(R.w * R.h), out = [];
   R.L.forEach((l, k) => l.rooms.forEach(({z, a}) => {
@@ -213,6 +223,6 @@ function outline(z, cm) {
   P = P.filter((p, i) => { const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length]; return (p[0] - a[0]) * (b[1] - p[1]) !== (p[1] - a[1]) * (b[0] - p[0]); });
   return P.length > 2 ? P : null;
 }
-const api = {homography, quadOk, ratio, warpSize, warp, ink, read, rooms, roomAt, dilate, regions, border, simplify, outline};
+const api = {homography, quadOk, ratio, warpSize, warp, ink, read, rooms, lining, roomAt, dilate, regions, border, simplify, outline};
 if (typeof module !== 'undefined') module.exports = api; else root.TRACE = api;
 })(this);
