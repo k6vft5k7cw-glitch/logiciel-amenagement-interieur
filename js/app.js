@@ -75,6 +75,7 @@ const App = (() => {
     const n = A.warns.length; $('warn').hidden = !n; $('warn').textContent = n > 1 ? `${n} points à vérifier` : '1 point à vérifier';
   }
   function draw() { if (undoAt != null && hist[pos] !== undoAt) hush(); compute(); head(); if (tab === 'plan') Plan.render(); if (tab === 'v3d') View3D.refresh(); if (tab === 'budget') keep('budget', UI.budget); if (tab === 'four') keep('four', UI.suppliers); UI.inspector(); A.quick(); $('empty').hidden = tab !== 'plan' || A.st.rooms.length > 0 || !!A.st.bg; Scan.panel(); }
+  A.redraw = () => draw();
   function keep(id, f) { const s = $(id).scrollTop, a = document.activeElement?.id; f(); $(id).scrollTop = s; if (a && $(id).contains($(a))) $(a).focus({preventScroll: true}); }
   A.commit = () => { const s = JSON.stringify(A.st); if (s !== hist[pos]) { hist = hist.slice(Math.max(0, pos - 79), pos + 1); hist.push(s); pos = hist.length - 1; } save(); draw(); };
   A.live = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { compute(); head(); Plan.render(); }); };
@@ -299,7 +300,7 @@ const App = (() => {
     csv: () => saveFile(`achats-${slug()}.csv`, UI.shopping(), 'text/csv'),
     quote: () => UI.quoteDialog(), projects: () => UI.projects(),
     reprice() { const m = new Map(A.lib.map(p => [p.id, p])); for (const i of UI.stale()) { const {p, date, pack, pn} = m.get(i.p.id); Object.assign(i.p, {p, date}, i.p.use ? {pack, pn} : {}); } A.commit(); A.toast('Prix mis à jour'); },
-    new: UI.templates, copy() { const s = A.copyProject(A.st.id); if (A.open(s)) A.toast(`« ${s.name} » créé et ouvert`); }, export: async () => saveFile(`${slug()}.json`, JSON.stringify(await pack(A.st)), 'application/json'), ...Scan.act,
+    new: UI.templates, copy() { const s = A.copyProject(A.st.id); if (A.open(s)) A.toast(`« ${s.name} » créé et ouvert`); }, export: async () => saveFile(`${slug()}.json`, JSON.stringify(await pack(A.st)), 'application/json'), ...Scan.act, ...Feeds.act,
     load: openPicker,
     rm() { const n = A.st.name; UI.ask('Supprimer le projet ?', `« ${n} » sera effacé de ce navigateur.`, 'Supprimer', () => { const back = A.dropProject(A.st.id); A.toast(`« ${n} » supprimé`, {undo: back}); }); },
   };
@@ -312,7 +313,7 @@ const App = (() => {
     if (D.room || D.item || D.op) { A.sheet(null); return D.room ? A.select('room', D.room) : D.op ? A.select('opening', D.op) : A.select('item', D.item); }
     if (D.swap) return A.swap(A.obj(), UI.all().find(p => p.id === D.swap)) === false ? undefined : A.commit();
     if (D.delsup != null) return UI.ask('Retirer ce catalogue ?', `Les produits « ${D.delsup} » quittent la bibliothèque. Ceux déjà placés dans vos projets restent.`, 'Retirer', () => {
-      const s = D.delsup, out = A.lib.filter(p => p.s === s); A.editLib(L => L.filter(p => p.s !== s));
+      const s = D.delsup, out = A.lib.filter(p => p.s === s); Feeds.stop(s); A.editLib(L => L.filter(p => p.s !== s));
       A.toast(`Catalogue « ${s} » retiré`, {undo: () => A.addLib(out)}); });
     if (D.proj) { A.closeMenus(); return A.openProject(D.proj); }
   });
@@ -368,7 +369,7 @@ const App = (() => {
     new ResizeObserver(() => { if (tab === 'plan') Plan.render(); }).observe($('stage'));
     if (broken) A.toast('Le dernier projet est abîmé et n’a pas pu être ouvert. Il reste récupérable dans « Tous mes projets ».'); downloads();
     await readLib(); A.images.sweep();
-    if (!s && !broken) UI.welcome();
+    if (!s && !broken) UI.welcome(); Feeds.check();
   };
   return A;
 })();

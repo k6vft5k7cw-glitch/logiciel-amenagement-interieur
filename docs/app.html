@@ -215,6 +215,22 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
 @container (max-width:640px){#warn{top:66px}}@container (max-width:470px){.tools .p2{min-width:54px;padding:5px 6px}}}
 @media(max-width:900px),(max-height:500px){.desk{display:none!important}.tools .p2 svg,.tools .p3 svg{display:none}}
 @media(prefers-reduced-motion:reduce){#alerts.hey .al{animation:none}}
+/* Plan importé : panneau, cadrage et échelle */
+#plan.withbg .fl{fill-opacity:.5}#plan.withbg .wall{opacity:.75}#plan.withbg .wsh{display:none}
+#bgp{position:absolute;z-index:2;left:4px;top:66px;width:212px;background:var(--card);border-radius:20px;padding:10px 14px 12px;box-shadow:var(--sh);display:grid;gap:8px}main[data-tab=v3d] #bgp,#stage:has(~ #lib.open) #bgp{display:none}
+.bgh{display:flex;align-items:center;justify-content:space-between}.bgh button{width:36px;height:32px;font-size:22px;margin-right:-8px}#bgp .btn{padding:0 14px;border:1px solid var(--line)}#bgp .btn.pri,#bgp .btn.on{background:var(--fill);border-color:var(--fill);color:#fff}
+#bgp label{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}#bgp input{flex:1;height:30px;accent-color:var(--fill)}.bgl{display:flex;flex-wrap:wrap;gap:2px 14px}.bgl button,.link{min-height:34px;font-size:14px;font-weight:600;color:var(--accink);text-decoration:underline;text-underline-offset:3px}.bgl .on{color:var(--ink);text-decoration-thickness:3px}.link{text-align:left;margin-top:4px}
+.tools .has{box-shadow:var(--sh),inset 0 0 0 2px var(--acc)}body.wait,body.wait *{cursor:progress!important}
+.scanb{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px 16px;border-radius:18px;background:var(--fill);color:#fff;margin-top:14px}.scanb svg{width:34px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.scanb b,.scanb small{display:block}.scanb small{font-size:14px}.scanb:hover{filter:brightness(1.08)}
+.board{position:relative;margin:12px 0 4px;background:var(--soft);border-radius:14px;padding:14px;display:grid;justify-items:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.board>svg{display:block;overflow:visible;touch-action:none;background:#fff}
+.board .hit{fill:transparent;cursor:grab}.board .pt{fill:#d9482c40;stroke:#c43c22;stroke-width:2.5;vector-effect:non-scaling-stroke;pointer-events:none}.board .dot1{fill:#c43c22;pointer-events:none}.board g:focus-visible{outline:none}.board g:focus-visible .pt{stroke-width:5}
+.board .veil{fill:#1d1118a0;fill-rule:evenodd;pointer-events:none}.board .quad{fill:none;stroke:#c43c22;pointer-events:none}.board .rule{fill:none;stroke:#c43c22;pointer-events:none}.board .r2{stroke:#1f6fb5}.board .aim{fill:none;stroke:#c43c22}
+.loupe{position:absolute;top:8px;left:8px;width:124px;height:124px;border-radius:50%;overflow:hidden;border:3px solid #fff;box-shadow:0 4px 18px #0006;background:#fff;pointer-events:none}.loupe.r{left:auto;right:8px}.loupe svg{width:100%;height:100%;display:block}
+.k1,.k2{display:inline-block;width:18px;height:4px;border-radius:2px;background:#c43c22;margin-right:8px;vertical-align:middle}.k2{background:#1f6fb5}
+.stp{display:flex;gap:6px;margin:0 0 10px}.stp i{width:34px;height:5px;border-radius:3px;background:var(--line)}.stp .on{background:var(--fill)}
+.acts.wrap{flex-wrap:wrap}.acts .sp{flex:1}.pg{display:flex;align-items:center;gap:8px;margin:0}.pg select{width:auto}
+@media(max-width:900px),(max-height:500px){#bgp{top:auto;bottom:12px;left:12px;right:12px;width:auto;max-width:460px;grid-template-columns:1fr 1fr;gap:6px 8px}#bgp>*{grid-column:1/-1}#bgp>.btn{grid-column:auto;font-size:14px;padding:0 8px}#stage:has(#bgp:not([hidden])) .zoom,#stage:has(#bgp:not([hidden])) #hint,#stage:has(#bgp:not([hidden])) #warn{display:none}#stage:has(#quick:not([hidden])) #bgp{display:none}}
+@media(max-width:600px){.acts .sp{display:none}}
 </style>
 </head>
 <body>
@@ -242,6 +258,7 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
     <div class="tools" id="tools">
       <button data-act="openlib" class="mob">Ajouter</button>
       <button data-tool="room" class="p2" title="Tracer une pièce rectangulaire"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3z"/></svg><span>Pièce</span></button>
+      <button data-act="scan" class="p2" title="Importer un plan : photo, image ou PDF"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.5V4.5a1.5 1.5 0 011.5-1.5h2.5M13.5 3H16a1.5 1.5 0 011.5 1.5v2M17.5 13.5v2A1.5 1.5 0 0116 17h-2.5M6.5 17H4a1.5 1.5 0 01-1.5-1.5v-2M6.5 7h7v6h-7z"/></svg><span>Photo, PDF</span></button>
       <button data-tool="poly" class="p2" title="Tracer une pièce angle par angle"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16V7l6-4 8 5v8z"/></svg><span>Forme libre</span></button>
       <button data-tool="split" class="p2" title="Couper une pièce en deux avec une cloison"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM10 4v12"/></svg><span>Diviser</span></button>
       <button data-add="porte" class="p2 desk" title="Ajouter une porte à la pièce sélectionnée, puis la faire glisser"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17V3h3M4 17h13M4 4a13 13 0 0113 13"/></svg><span>Porte</span></button>
@@ -252,7 +269,8 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
       <button data-act="night" class="p3" title="Voir l’éclairage de nuit"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 12A7 7 0 018 4a7 7 0 107 8z"/></svg><span>Soir</span></button>
     </div>
     <div class="zoom"><button data-act="help" class="desk" aria-label="Aide et raccourcis" title="Aide et raccourcis">?</button><button data-act="zin" aria-label="Zoomer">+</button><button data-act="zout" aria-label="Dézoomer">−</button><button data-act="fit" aria-label="Tout afficher"><svg viewBox="0 0 20 20"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button></div>
-    <div id="empty" hidden><h2>Votre plan est vide</h2><p class="mute">Commencez par une pièce : vous pourrez changer sa forme ensuite.</p><div class="acts"><button class="btn pri" data-act="dims">Entrer mes dimensions</button><button class="btn" data-tool="room">Dessiner une pièce</button></div></div>
+    <div id="bgp" role="toolbar" aria-label="Plan importé" hidden></div>
+    <div id="empty" hidden><h2>Votre plan est vide</h2><p class="mute">Partez d’un plan existant, ou commencez par une pièce : vous pourrez changer sa forme ensuite.</p><div class="acts"><button class="btn" data-act="scan">Photo ou PDF</button><button class="btn pri" data-act="dims">Entrer mes dimensions</button><button class="btn" data-tool="room">Dessiner une pièce</button></div></div>
     <p id="hint" role="status"></p>
     <button id="warn" hidden></button>
     <div id="quick" role="toolbar" aria-label="Actions sur la sélection" hidden></div>
@@ -1325,6 +1343,8 @@ function sane(o) {
     const q = simple(x); q.n = text(x.n, 120); q.u = text(x.u, 20); if (!st.rooms.some(r => r.id === q.room)) q.room = ''; for (const k of ['qty', 'pu', 'lab']) bound(q, k, 0, BIG);
     if (![20, 10, 5.5, 0].includes(q.vat)) delete q.vat; return one(q);
   });
+  /* image du plan importé : position seulement, l'image est ailleurs */
+  delete st.bg; const b = o.bg; if (isObj(b) && okId(b.id) && near(b.x, b.y, b.W, b.H) && b.W >= 50 && b.H >= 50) { st.bg = {id: b.id, x: b.x, y: b.y, W: b.W, H: b.H, o: Number.isFinite(b.o) ? clamp(b.o, .1, 1) : .8}; if (b.off) st.bg.off = 1; }
   fixOpenings(st); return st;
 }
 const api = {parts, refit, turned, support, riders, copySpot, SOFT, T, r2, uid, rad, clamp, area, orient, edge, edges, perimeter, inside, validRoom, centroid, roomAt, edgeOpenings, doorZone, doorZones, windowZones, freeT, freeCut, behind, openSpot, curtainsOf, moveOpening, setOpening, nudgeOpening, dupOpening, slideEnd, removeRoom, openingWarnings, lostText, marks, hold, takeoff, poly, overlap, clash, fits, warnings, newItem, newOpening, snap, isFree, magnet, family, findSpot,
@@ -1546,6 +1566,224 @@ const toCSV = rows => '\ufeff' + rows.map(r => r.map(v => { let s = typeof v ===
 const idOf = p => { const k = norm(p.s) + ':' + norm(p.ref || p.n); return p.use ? 'fin-' + hash(k) : 'imp:' + k; };
 const api = {idOf, norm, table, parseCSV, num, FIELDS, TYPES, guess, isHT, perM2, unitOf, family, color, hash, labOf, dims, kind, toProducts, merge, toCSV, link};
 if (typeof module !== 'undefined') module.exports = api; else root.IMP = api;
+})(this);
+</script><script>/* Lecture d'un plan en image : redressement d'une photo, murs, pièces fermées. Calculs purs, sans page (testés par tests/trace.test.js). */
+(function (root) {
+/* ---------- redressement ---------- */
+/* Transformation qui envoie le carré unité sur les 4 coins Q (haut gauche, haut droit, bas droit, bas gauche) */
+function homography(Q) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = Q, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, ax = x1 - x2, bx = x3 - x2, ay = y1 - y2, by = y3 - y2, d = ax * by - bx * ay;
+  const g = (sx * by - bx * sy) / d, h = (ax * sy - sx * ay) / d;
+  return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1];
+}
+const area2 = Q => Q.reduce((s, p, i) => { const q = Q[(i + 1) % Q.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
+/* Quatre coins utilisables : contour convexe, dans l'ordre, pas trop plat */
+const quadOk = (Q, w, h) => area2(Q) > w * h * .06 && Q.every((p, i) => { const a = Q[(i + 1) % 4], b = Q[(i + 2) % 4]; return (a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0]) > w * h * .002; });
+/* Rapport largeur / hauteur réel du rectangle photographié, avec la focale habituelle d'un téléphone (0,6 × diagonale) */
+function ratio(Q, w, h) {
+  const f = .6 * Math.hypot(w, h), H = homography(Q.map(([x, y]) => [x - w / 2, y - h / 2])), n = k => Math.hypot(H[k] / f, H[k + 3] / f, H[k + 6]);
+  return n(0) / n(1);
+}
+/* Taille de l'image redressée : même finesse que l'original, bornée */
+function warpSize(Q, w, h, max = 2200) {
+  const L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), r = ratio(Q, w, h); let W = Math.max(L(Q[0], Q[1]), L(Q[3], Q[2])), H = Math.max(L(Q[0], Q[3]), L(Q[1], Q[2]));
+  if (W / H > r) H = W / r; else W = H * r; const k = Math.min(1, max / Math.max(W, H)); return [Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k))];
+}
+function warp(src, w, h, Q, W, H) {
+  const m = homography(Q), out = new Uint8ClampedArray(W * H * 4); let o = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++, o += 4) {
+    const u = (x + .5) / W, v = (y + .5) / H, q = m[6] * u + m[7] * v + 1, X = Math.min(w - 1.001, Math.max(0, (m[0] * u + m[1] * v + m[2]) / q - .5)), Y = Math.min(h - 1.001, Math.max(0, (m[3] * u + m[4] * v + m[5]) / q - .5));
+    const i = X | 0, j = Y | 0, a = X - i, b = Y - j, p = (j * w + i) * 4, r = p + w * 4;
+    for (let c = 0; c < 3; c++) out[o + c] = (src[p + c] * (1 - a) + src[p + 4 + c] * a) * (1 - b) + (src[r + c] * (1 - a) + src[r + 4 + c] * a) * b; out[o + 3] = 255;
+  }
+  return out;
+}
+
+/* ---------- masques ---------- */
+/* 1 si le rectangle (2rx+1) × (2ry+1) autour du point contient un pixel du masque */
+function dilate(m, w, h, rx, ry = rx) {
+  let a = m;
+  if (rx) { const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) { let last = -1e9; const s = y * w; for (let x = 0; x < w; x++) { if (a[s + x]) last = x; if (x - last <= rx) o[s + x] = 1; } last = 1e9; for (let x = w - 1; x >= 0; x--) { if (a[s + x]) last = x; if (last - x <= rx) o[s + x] = 1; } } a = o; }
+  if (ry) { const o = new Uint8Array(w * h), last = new Int32Array(w).fill(-1e9); for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) { if (a[i]) last[x] = y; if (y - last[x] <= ry) o[i] = 1; } last.fill(1e9); for (let y = h - 1; y >= 0; y--) for (let x = 0, i = y * w; x < w; x++, i++) { if (a[i]) last[x] = y; if (last[x] - y <= ry) o[i] = 1; } a = o; }
+  return a === m ? m.slice() : a;
+}
+const not = m => { const o = new Uint8Array(m.length); for (let i = 0; i < o.length; i++) o[i] = m[i] ? 0 : 1; return o; };
+const or = (a, b) => { const o = new Uint8Array(a.length); for (let i = 0; i < o.length; i++) o[i] = a[i] | b[i]; return o; };
+const erode = (m, w, h, rx, ry) => not(dilate(not(m), w, h, rx, ry));
+/* Ne garde que ce qui contient un segment ou un carré de n pixels */
+const keep = (m, w, h, nx, ny) => { const a = nx >> 1, b = ny >> 1; return dilate(erode(m, w, h, a, b), w, h, a, b); };
+const fill = (m, w, h, nx, ny) => { const a = Math.ceil(nx / 2), b = Math.ceil(ny / 2); return erode(dilate(m, w, h, a, b), w, h, a, b); };
+
+/* Image grise → encre, malgré les ombres : chaque point est comparé au papier qui l'entoure */
+function ink(g, w, h) {
+  const B = Math.max(8, Math.round(Math.max(w, h) / 60)), W = Math.ceil(w / B), H = Math.ceil(h / B), M = new Float32Array(W * H), N = new Float32Array(W * H), hist = new Uint32Array(256);
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { hist.fill(0); let n = 0; for (let y = Y * B; y < Math.min(h, (Y + 1) * B); y++) for (let x = X * B; x < Math.min(w, (X + 1) * B); x++) { hist[g[y * w + x]]++; n++; } let v = 255, s = 0; while (v > 0 && (s += hist[v]) < n * .1) v--; M[Y * W + X] = v; }
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { let v = 0; for (let y = Math.max(0, Y - 3); y <= Math.min(H - 1, Y + 3); y++) for (let x = Math.max(0, X - 3); x <= Math.min(W - 1, X + 3); x++) v = Math.max(v, M[y * W + x]); N[Y * W + X] = Math.max(40, v); }
+  const r = new Uint8Array(w * h); hist.fill(0);
+  for (let y = 0, i = 0; y < h; y++) { const fy = Math.min(H - 1.001, Math.max(0, (y + .5) / B - .5)), Y = fy | 0, b = fy - Y, Y1 = Math.min(H - 1, Y + 1); for (let x = 0; x < w; x++, i++) { const fx = Math.min(W - 1.001, Math.max(0, (x + .5) / B - .5)), X = fx | 0, a = fx - X, X1 = Math.min(W - 1, X + 1), p = (N[Y * W + X] * (1 - a) + N[Y * W + X1] * a) * (1 - b) + (N[Y1 * W + X] * (1 - a) + N[Y1 * W + X1] * a) * b; hist[r[i] = Math.min(255, g[i] / p * 255)]++; } }
+  let sum = 0, n = w * h, sb = 0, nb = 0, best = 0, t = 128; for (let i = 0; i < 256; i++) sum += i * hist[i];                 // seuil d'Otsu
+  for (let i = 0; i < 256; i++) { nb += hist[i]; if (!nb || nb === n) continue; sb += i * hist[i]; const d = sb / nb - (sum - sb) / (n - nb), v = nb * (n - nb) * d * d; if (v > best) { best = v; t = i; } }
+  t = Math.min(185, Math.max(105, t)); for (let i = 0; i < n; i++) r[i] = r[i] <= t ? 1 : 0; return r;
+}
+/* Régions d'un masque, voisinage à 4 : numéro par pixel (à partir de 1) et {n, x, y, X, Y} */
+function regions(m, w, h) {
+  const id = new Int32Array(w * h), L = [null], q = new Int32Array(w * h);
+  for (let s = 0; s < id.length; s++) {
+    if (!m[s] || id[s]) continue; const k = L.length, r = {n: 0, x: w, y: h, X: 0, Y: 0}; L.push(r); let a = 0, b = 0; q[b++] = s; id[s] = k;
+    while (a < b) { const i = q[a++], x = i % w, y = (i - x) / w; r.n++; if (x < r.x) r.x = x; if (x > r.X) r.X = x; if (y < r.y) r.y = y; if (y > r.Y) r.Y = y;
+      if (x && m[i - 1] && !id[i - 1]) { id[i - 1] = k; q[b++] = i - 1; } if (x < w - 1 && m[i + 1] && !id[i + 1]) { id[i + 1] = k; q[b++] = i + 1; } if (y && m[i - w] && !id[i - w]) { id[i - w] = k; q[b++] = i - w; } if (y < h - 1 && m[i + w] && !id[i + w]) { id[i + w] = k; q[b++] = i + w; } }
+  }
+  return {id, L};
+}
+
+/* ---------- murs et pièces ---------- */
+/* Portes et baies : un vide entre un bout de mur et le mur d'en face est refermé. Au-delà de 105 cm il faut y voir un tracé (vitrage, seuil) ou que le vide donne dehors, sinon c'est un vrai passage. */
+function gates(m, ink, w, h, cm) {
+  const n = w * h, lim = 260 / cm, thick = 45 / cm, near = 3 / cm + 1, out = m.slice(), all = m.slice(), doubt = [];
+  const run = v => { const o = new Uint16Array(n), [N, L, dn, dl] = v ? [w, h, 1, w] : [h, w, w, 1]; for (let a = 0; a < N; a++) for (let b = 0, i = a * dn; b < L;) { if (!m[i]) { b++; i += dl; continue; } let e = b, j = i; while (e < L && m[j]) { e++; j += dl; } for (let k = i; k !== j; k += dl) o[k] = e - b; b = e; i = j; } return o; };
+  const R = [run(0), run(1)];                                    // épaisseur du mur dans chaque sens
+  for (const v of [0, 1]) {
+    const [N, L, dn, dl] = v ? [w, h, 1, w] : [h, w, w, 1], along = R[v], across = R[1 - v]; let open = []; const G = [];
+    /* vides successifs de même largeur → une ouverture [a0..a1] × [b0..b1] */
+    for (let a = 0; a < N; a++) {
+      const next = [];
+      for (let b = 1, last = -1; b < L; b++) {
+        const i = a * dn + b * dl; if (!m[i]) continue; const len = b - last - 1, p = a * dn + last * dl, f = last + 1; last = b;
+        if (f < 1 || len < 2 || len > lim || along[p] * cm < 4.5 || along[i] * cm < 4.5 || across[p] > thick && across[i] > thick) continue;
+        const g = open.find(g => g.a1 === a - 1 && Math.abs(g.f - f) <= near && Math.abs(g.e - b + 1) <= near); if (g) { g.a1 = a; g.f = f; g.e = b - 1; g.b0 = Math.min(g.b0, f); g.b1 = Math.max(g.b1, b - 1); next.push(g); } else { const q = {a0: a, a1: a, f, e: b - 1, b0: f, b1: b - 1}; G.push(q); next.push(q); }
+      }
+      open = next;
+    }
+    for (const g of G) {
+      const t = (g.a1 - g.a0 + 1) * cm, l = g.b1 - g.b0 + 1; if (t < 4 || t > 50) continue; let ok = l * cm <= 105;
+      if (!ok) { let k = 0; for (let b = g.b0; b <= g.b1; b++) for (let a = g.a0; a <= g.a1; a++) if (ink[a * dn + b * dl]) { k++; break; } ok = k >= .55 * l; }
+      const c = v ? {x: g.a0, X: g.a1, y: g.b0, Y: g.b1} : {x: g.b0, X: g.b1, y: g.a0, Y: g.a1}; for (let y = c.y; y <= c.Y; y++) for (let x = c.x; x <= c.X; x++) { all[y * w + x] = 1; if (ok) out[y * w + x] = 1; } if (!ok) doubt.push(c);
+    }
+  }
+  if (doubt.length) {
+    const s = sweep(all, w, h, cm, HALF[0], 0), ext = new Uint8Array(n); for (const o of s.out) if (o.edge) { const z = s.mask(o.k); for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) if (z.m[y * z.w + x]) ext[(y + z.y) * w + x + z.x] = 1; }
+    for (const c of doubt) { let k = 0; for (let y = Math.max(0, c.y - 2); y <= Math.min(h - 1, c.Y + 2); y++) for (let x = Math.max(0, c.x - 2); x <= Math.min(w - 1, c.X + 2); x++) k += ext[y * w + x]; if (k * cm > 60) for (let y = c.y; y <= c.Y; y++) for (let x = c.x; x <= c.X; x++) out[y * w + x] = 1; }
+  }
+  return out;
+}
+/* Cinq lectures des murs : pleins ; hachurés ou creux ; aussi les doubles traits ouverts ; aussi les simples traits droits (sans arcs de porte) ; tous les traits */
+function walls(ink, w, h, cm) {
+  const px = v => Math.max(1, Math.round(v / cm)), t = Math.max(3, px(5)), n = w * h, solid = ink.slice();
+  /* un mur creux est un espace blanc fermé où un carré de 34 cm ne tient pas */
+  const white = regions(not(ink), w, h), core = erode(not(ink), w, h, px(17), px(17)), wide = new Uint8Array(white.L.length); for (let i = 0; i < n; i++) if (core[i]) wide[white.id[i]] = 1; white.L.forEach((r, k) => { if (!r) return; const a = (r.X - r.x) * cm, b = (r.Y - r.y) * cm; if (Math.min(a, b) > 24 && Math.max(a, b) < 60) wide[k] = 1; }); for (let i = 0; i < n; i++) if (!ink[i] && !wide[white.id[i]]) solid[i] = 1;
+  /* sans les lettres, ni les petits objets creux (cuvette, évier) ; un bout de mur creux, lui, est un rectangle fin */
+  const clean = m => { const {id, L} = regions(m, w, h), dark = keep(ink, w, h, t, t), D = new Uint32Array(L.length); for (let i = 0; i < n; i++) if (dark[i]) D[id[i]]++;
+    const out = L.map((r, k) => { if (!r) return 0; const a = r.X - r.x + 1, b = r.Y - r.y + 1, M = Math.max(a, b); return M < px(40) || M < px(130) && D[k] < r.n * .4 && !(r.n > .93 * a * b && Math.min(a, b) <= px(32)); }); for (let i = 0; i < n; i++) if (m[i] && out[id[i]]) m[i] = 0; return m; };
+  const full = clean(keep(solid, w, h, t, t)), thin = fill(ink, w, h, 2, 2), V = fill(keep(thin, w, h, 1, px(45)), w, h, px(34), 1), U = fill(keep(thin, w, h, px(45), 1), w, h, 1, px(34));
+  const pair = or(full, or(keep(V, w, h, t, px(45)), keep(U, w, h, px(45), t)));
+  /* simples traits : le plus grand tracé et ce qu'il contient, sans les lignes de cotes autour */
+  const {id, L} = regions(dilate(ink, w, h, 1), w, h), lim = px(280), size = r => (r.X - r.x) * (r.Y - r.y), top = L.slice(1).reduce((a, b) => size(b) > size(a) ? b : a, {x: 0, y: 0, X: 0, Y: 0}), one = full.slice(), line = full.slice(), long = or(keep(thin, w, h, 1, px(45)), keep(thin, w, h, px(45), 1));
+  const ok = L.map(r => r && Math.max(r.X - r.x, r.Y - r.y) > lim && r.x >= top.x && r.X <= top.X && r.y >= top.y && r.Y <= top.Y); for (let i = 0; i < n; i++) if (ink[i] && ok[id[i]]) { one[i] = 1; if (long[i]) line[i] = 1; }
+  const bold = clean(keep(ink, w, h, t, t)); return [bold, full, pair, line, one].map((m, i) => i < 3 ? gates(m, ink, w, h, cm) : m);
+}
+/* Un carré qui ne passe pas les portes balaie l'espace libre : ce qu'il couvre d'un seul tenant est une pièce */
+const HALF = [47, 42, 36, 30, 25];                              // demi-côté du carré, en cm
+function sweep(wall, w, h, cm, half, min) {
+  const r = Math.max(1, Math.round(half / cm)), free = not(dilate(wall, w, h, r)), {id, L} = regions(free, w, h), out = [];
+  for (let k = 1; k < L.length; k++) { const b = L[k], edge = b.x <= r || b.y <= r || b.X >= w - 1 - r || b.Y >= h - 1 - r; out.push({k, b, edge}); }
+  /* zone couverte par une région, découpée à sa taille : {x, y, w, h, m} */
+  const mask = k => { const b = L[k], X = b.x - r, Y = b.y - r, W = b.X - b.x + 1 + 2 * r, H = b.Y - b.y + 1 + 2 * r, m = new Uint8Array(W * H); for (let y = b.y; y <= b.Y; y++) for (let x = b.x; x <= b.X; x++) if (id[y * w + x] === k) m[(y - Y) * W + x - X] = 1; return clip({x: X, y: Y, w: W, h: H, m: dilate(m, W, H, r)}, w, h); };
+  return {out: out.filter(o => o.edge || (o.b.X - o.b.x + 2 * r) * (o.b.Y - o.b.y + 2 * r) * cm * cm >= min), mask};
+}
+const clip = (z, w, h) => { const x = Math.max(0, z.x), y = Math.max(0, z.y), W = Math.min(w, z.x + z.w) - x, H = Math.min(h, z.y + z.h) - y; if (W === z.w && H === z.h) return z; const m = new Uint8Array(W * H); for (let j = 0; j < H; j++) m.set(z.m.subarray((j + y - z.y) * z.w + x - z.x, (j + y - z.y) * z.w + x - z.x + W), j * W); return {x, y, w: W, h: H, m}; };
+const has = (z, x, y) => x >= z.x && y >= z.y && x < z.x + z.w && y < z.y + z.h && z.m[(y - z.y) * z.w + x - z.x];
+/* Réunion de deux zones ; les traits de moins de g pixels entre elles disparaissent */
+function join(a, b, g) {
+  const x = Math.min(a.x, b.x) - g, y = Math.min(a.y, b.y) - g, w = Math.max(a.x + a.w, b.x + b.w) + g - x, h = Math.max(a.y + a.h, b.y + b.h) + g - y, m = new Uint8Array(w * h);
+  for (const z of [a, b]) for (let j = 0; j < z.h; j++) for (let i = 0, o = (j + z.y - y) * w + z.x - x; i < z.w; i++, o++) m[o] |= z.m[j * z.w + i]; return {x, y, w, h, m: fill(m, w, h, g, g)};
+}
+const count = m => { let n = 0; for (let i = 0; i < m.length; i++) n += m[i]; return n; };
+/* Toutes les pièces fermées d'une lecture : du grand carré au petit, ce qui est trouvé (dehors compris) bloque la suite */
+function scan(wall, w, h, cm) {
+  const wal = wall.slice(), lab = new Int32Array(w * h), rooms = [null], skin = Math.max(2, Math.round(6 / cm));
+  const each = (z, f) => { for (let y = 0, i = 0; y < z.h; y++) for (let x = 0; x < z.w; x++, i++) if (z.m[i]) f((y + z.y) * w + x + z.x, x + z.x, y + z.y); };
+  /* pièce la plus en contact, à moins de g pixels, sur presque toute sa largeur (un passage de porte ne suffit pas) */
+  const near = (z, k, g) => { const n = new Uint32Array(rooms.length); each(z, (i, x, y) => { for (const [d, e, ok] of [[1, 0, x + g < w], [-1, 0, x >= g], [0, 1, y + g < h], [0, -1, y >= g]]) { if (!ok || has(z, x + d, y + e)) continue; for (let j = 1; j <= g; j++) { const q = lab[i + (d + e * w) * j]; if (q && q !== k) { n[q]++; break; } } } }); let b = 0; n.forEach((v, q) => { if (v > n[b]) b = q; }); return n[b] * cm > Math.min(100, Math.max(45, .8 * cm * Math.min(z.w, z.h))) ? b : 0; };
+  for (const half of HALF) {
+    const s = sweep(wal, w, h, cm, half, 3500), add = [];
+    for (const o of s.out) { const z = s.mask(o.k), k = rooms.length; rooms.push({z, edge: o.edge, slim: Math.min(z.w, z.h) * cm < 70}); add.push(k); each(z, i => { lab[i] = k; wal[i] = 1; }); }
+    /* un recoin ouvert rejoint la pièce qui le touche ; une bande de moins de 70 cm derrière un trait (plan de travail) aussi */
+    for (const k of add) { const r = rooms[k], to = near(r.z, k, 1) || r.slim && near(r.z, k, skin); if (!to || r.edge && !rooms[to].edge) continue; const q = rooms[to]; if (q.edge) { r.edge = true; continue; } each(r.z, i => { lab[i] = to; }); q.z = join(q.z, r.z, skin); rooms[k] = {...r, z: {x: 0, y: 0, w: 0, h: 0, m: []}, gone: 1}; }
+  }
+  return rooms.filter(r => r && !r.edge && !r.gone).map(r => ({z: r.z, a: count(r.z.m) * cm * cm / 1e4})).filter(r => r.a >= .8 && r.a <= 250);
+}
+/* gris (0-255), cm par pixel → lecture prête ; la meilleure façon de voir les murs passe en premier */
+function read(src, w0, h0, cm) {
+  const pad = Math.round(130 / cm), w = w0 + 2 * pad, h = h0 + 2 * pad, black = ink(src, w0, h0), dark = new Uint8Array(w * h); for (let y = 0; y < h0; y++) dark.set(black.subarray(y * w0, (y + 1) * w0), (y + pad) * w + pad);   // du vide autour : le dehors
+  const L = walls(dark, w, h, cm).map((m, i) => { const rooms = scan(m, w, h, cm).filter(({z}) => z.x > pad - 6 && z.y > pad - 6 && z.x + z.w < w - pad + 6 && z.y + z.h < h - pad + 6); return {m, i, rooms, a: rooms.reduce((s, r) => s + r.a, 0)}; }), top = Math.max(...L.map(l => l.a));
+  const [A, B] = L; let first = L.find(l => l.a >= .6 * top); if (first === A && B.rooms.length > A.rooms.length && B.a >= .9 * A.a) first = B;
+  return {w, h, cm, pad, L: [first, ...L.filter(l => l !== first)]};
+}
+const shift = (P, d) => P && P.map(p => p.map(v => Math.round(v - d)));
+/* Pièce qui contient le point (en pixels), ou null */
+function roomAt(R, x, y) {
+  const {w, h, cm, pad} = R, X = Math.floor(x) + pad, Y = Math.floor(y) + pad, out = z => shift(outline(z, cm), pad * cm); if (!(X >= pad && Y >= pad && X < w - pad && Y < h - pad)) return null;
+  for (const l of R.L) {
+    const hit = l.rooms.find(r => has(r.z, X, Y)); if (hit) return out(hit.z);
+    for (const half of [60, 80]) { const s = sweep(l.m, w, h, cm, half, 8000); for (const o of s.out) if (!o.edge) { const z = s.mask(o.k); if (has(z, X, Y)) return out(z); } }
+  }
+  return null;
+}
+/* Toutes les pièces : celles de la meilleure lecture, complétées par celles que seule une autre a vues */
+function rooms(R) {
+  const seen = new Uint8Array(R.w * R.h), out = [];
+  R.L.forEach((l, k) => l.rooms.forEach(({z, a}) => {
+    if (k && a < 3) return; let n = 0, all = 0; const each = f => { for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) if (z.m[y * z.w + x]) f((y + z.y) * R.w + x + z.x); };
+    if (k) { each(i => { all++; n += seen[i]; }); if (n > .04 * all) return; } each(i => { seen[i] = 1; }); const P = shift(outline(z, R.cm), R.pad * R.cm); if (P) out.push(P);
+  }));
+  return out;
+}
+
+/* ---------- contour ---------- */
+/* Bord extérieur d'une région, suivi entre les pixels, dans le sens horaire */
+function border(m, w, h) {
+  let s = m.indexOf(1); if (s < 0) return []; const at = (x, y) => x >= 0 && y >= 0 && x < w && y < h && m[y * w + x], D = [[1, 0], [0, 1], [-1, 0], [0, -1]], F = [[[0, 0], [0, -1]], [[-1, 0], [0, 0]], [[-1, -1], [-1, 0]], [[0, -1], [-1, -1]]];   // devant à droite, devant à gauche
+  const X = s % w, Y = (s - X) / w, P = []; let x = X, y = Y, d = 0, n = 0;
+  do { x += D[d][0]; y += D[d][1]; const [r, l] = F[d], R = at(x + r[0], y + r[1]), G = at(x + l[0], y + l[1]), e = !R ? 1 : G ? 3 : 0; if (e) { P.push([x, y]); d = (d + e) % 4; } } while ((x !== X || y !== Y) && ++n < 4e6);
+  return P;
+}
+/* Simplification de Douglas-Peucker sur un contour fermé */
+function simplify(P, eps) {
+  if (P.length < 4) return P; const far = (a, b) => { let k = -1, d = eps; const A = P[a % P.length], B = P[b % P.length], ux = B[0] - A[0], uy = B[1] - A[1], n = Math.hypot(ux, uy) || 1; for (let i = a + 1; i < b; i++) { const p = P[i % P.length], x = p[0] - A[0], y = p[1] - A[1], v = ux || uy ? Math.abs(x * uy - y * ux) / n : Math.hypot(x, y); if (v > d) { d = v; k = i; } } return k; };
+  let j = 0, best = -1; P.forEach((p, i) => { const d = Math.hypot(p[0] - P[0][0], p[1] - P[0][1]); if (d > best) { best = d; j = i; } });
+  const go = (a, b) => { const k = far(a, b); return k < 0 ? [a] : [...go(a, k), ...go(k, b)]; }; return [...go(0, j), ...go(j, P.length)].map(i => P[i % P.length]);
+}
+/* Contour → angles en cm : les murs presque droits le deviennent, les décrochements de moins de 9 cm disparaissent */
+function outline(z, cm) {
+  let P = simplify(border(z.m, z.w, z.h), 6 / cm).map(p => [(p[0] + z.x) * cm, (p[1] + z.y) * cm]); if (P.length < 3) return null;
+  const sides = () => P.map((a, i) => { const b = P[(i + 1) % P.length], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y), t = Math.min(.21, .05 + 6 / l); return {a, b, l, k: Math.abs(y) <= l * t ? 'h' : Math.abs(x) <= l * t ? 'v' : 'd'}; });
+  let S = sides().map(s => ({...s, c: s.k === 'h' ? (s.a[1] + s.b[1]) / 2 : s.k === 'v' ? (s.a[0] + s.b[0]) / 2 : 0}));
+  const len = (a, b, k) => Math.abs(k === 'h' ? b[0] - a[0] : b[1] - a[1]);
+  for (let on = true; on && S.length > 3;) {
+    on = false;
+    for (let i = 0; i < S.length; i++) {
+      const a = S[i], j = (i + 1) % S.length, b = S[j], c = S[(i + 2) % S.length], u = S.length;
+      if (a.k !== 'd' && a.k === b.k && Math.abs(a.c - b.c) < 9) { S[i] = {...a, b: b.b, c: (a.c * a.l + b.c * b.l) / (a.l + b.l || 1), l: len(a.a, b.b, a.k)}; S.splice(j, 1); on = true; break; }
+      if (u > 4 && a.k !== 'd' && a.k === c.k && b.l < 14 && Math.abs(a.c - c.c) < 9) { S[i] = {...a, b: c.b, c: (a.c * a.l + c.c * c.l) / (a.l + c.l || 1), l: len(a.a, c.b, a.k)}; S = S.filter(s => s !== b && s !== c); on = true; break; }
+      const d = S[(i + 3) % u], turn = (p, q) => (p.b[0] - p.a[0]) * (q.b[1] - q.a[1]) - (p.b[1] - p.a[1]) * (q.b[0] - q.a[0]);       // battant de porte dans un angle : entaille étroite, effacée
+      if (u > 5 && a.k !== 'd' && b.k !== 'd' && a.k === c.k && b.k === d.k && turn(a, b) > 0 && turn(b, c) < 0 && turn(c, d) > 0 && Math.min(b.l, c.l) <= 25 && Math.max(b.l, c.l) <= 110 && a.l > b.l && d.l > 30) { const q = a.k === 'h' ? [d.c, a.c] : [a.c, d.c]; S[i] = {...a, b: q, l: len(a.a, q, a.k)}; S[(i + 3) % u] = {...d, a: q, l: len(q, d.b, d.k)}; S = S.filter(s => s !== b && s !== c); on = true; break; }
+      const e = S[(i + 4) % u];                                  // embrasure de fenêtre ou de porte : le mur reste droit
+      if (u > 6 && a.k !== 'd' && b.k !== 'd' && a.k === c.k && b.k === d.k && e.k === a.k && turn(a, b) < 0 && turn(b, c) > 0 && turn(c, d) > 0 && turn(d, e) < 0 && Math.max(b.l, d.l) <= 40 && c.l <= 280 && Math.abs(a.c - e.c) < 9) { S[i] = {...a, b: e.b, c: (a.c * a.l + e.c * e.l) / (a.l + e.l || 1), l: len(a.a, e.b, a.k)}; S = S.filter(s => s !== b && s !== c && s !== d && s !== e); on = true; break; }
+    }
+  }
+  const out = []; S.forEach((a, i) => {
+    const b = S[(i + 1) % S.length], p = a.b; if (a.k === 'd' && b.k === 'd') return out.push(p);
+    if (a.k !== 'd' && a.k === b.k) return out.push(a.k === 'h' ? [p[0], a.c] : [a.c, p[1]], a.k === 'h' ? [p[0], b.c] : [b.c, p[1]]);
+    if (a.k !== 'd' && b.k !== 'd') return out.push(a.k === 'h' ? [b.c, a.c] : [a.c, b.c]);
+    const d = a.k === 'd' ? a : b, s = d === a ? b : a, x = d.b[0] - d.a[0], y = d.b[1] - d.a[1]; if (s.k === 'h' ? Math.abs(y) < 1 : Math.abs(x) < 1) return out.push(p);
+    out.push(s.k === 'h' ? [d.a[0] + x * (s.c - d.a[1]) / y, s.c] : [s.c, d.a[1] + y * (s.c - d.a[0]) / x]);
+  });
+  P = out.map(p => p.map(v => Math.round(v * 2) / 2)); P = P.filter((p, i) => { const q = P[(i + 1) % P.length]; return p[0] !== q[0] || p[1] !== q[1]; });
+  P = P.filter((p, i) => { const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length]; return (p[0] - a[0]) * (b[1] - p[1]) !== (p[1] - a[1]) * (b[0] - p[0]); });
+  return P.length > 2 ? P : null;
+}
+const api = {homography, quadOk, ratio, warpSize, warp, ink, read, rooms, roomAt, dilate, regions, border, simplify, outline};
+if (typeof module !== 'undefined') module.exports = api; else root.TRACE = api;
 })(this);
 </script><script>/* Lecture des classeurs Excel (.xlsx, .xlsm) sans dépendance : archive ZIP puis XML → [{name, rows}], nombres en Number. */
 (function (root) {
@@ -1864,8 +2102,8 @@ const Plan = (() => {
   }
 
   /* Calques persistants : seul ce qui change est réécrit, pour rester fluide et ne pas recharger les images. */
-  svg.innerHTML = '<defs></defs><rect class="bgr"/><g><g></g><g></g><g></g></g>';
-  const [Ld, Lg, root] = svg.children, [Lr, Li, Lo] = root.children, was = new Map(), nodes = new Map(), NS = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '<defs></defs><rect class="bgr"/><g><g></g><g></g><g></g><g></g></g>';
+  const [Ld, Lg, root] = svg.children, [Lb, Lr, Li, Lo] = root.children, was = new Map(), nodes = new Map(), NS = 'http://www.w3.org/2000/svg';
   const put = (el, h) => { if (was.get(el) !== h) { was.set(el, h); el.innerHTML = h; } };
   let again = 0; const later = () => { cancelAnimationFrame(again); again = requestAnimationFrame(render); };
   const FLAT = new Set(['wallcab', 'hood']);                    // au-dessus du plan de travail : tracé en pointillé
@@ -1882,12 +2120,20 @@ const Plan = (() => {
     for (const [id, g] of nodes) if (!seen.has(id)) { g.remove(); nodes.delete(id); was.delete(g); }
   }
 
+  /* Plan importé, sous les pièces ; l'image vient de la base du navigateur */
+  let bgId = null, bgIm = null;
+  function backdrop(b) {
+    svg.classList.toggle('withbg', !!b && !b.off); if (!b || b.off) { Lb.style.display = 'none'; return; } Lb.style.display = '';
+    if (bgId !== b.id) { bgId = b.id; bgIm?.remove(); bgIm = null; App.images.get(b.id).then(u => { if (!u || bgId !== b.id) return; bgIm = document.createElementNS(NS, 'image'); bgIm.setAttribute('href', u); bgIm.setAttribute('preserveAspectRatio', 'none'); Lb.replaceChildren(bgIm); render(); }); }
+    if (bgIm) { for (const [k, v] of [['x', b.x], ['y', b.y], ['width', b.W], ['height', b.H], ['opacity', b.o]]) if (bgIm.getAttribute(k) !== String(v)) bgIm.setAttribute(k, v); }
+  }
+
   function render() {
     const st = App.st, sel = App.sel, k = 1 / V.s, b = svg.getBoundingClientRect(), g = V.s > .5 ? 50 : 100; if (!b.width) return;
     const fl = [...new Set(st.rooms.map(r => r.floor))].map(id => M.finish(id, st)).filter(Boolean);
     put(Ld, `<pattern id="gr" width="100" height="100" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" class="dot"/></pattern>` + fl.map(f => { const o = Kit.floorCanvas(f), s = o.size * 100; return `<pattern id="fl-${f.id}" width="${s}" height="${s}" patternUnits="userSpaceOnUse"><image href="${o.url}" width="${s + .5}" height="${s + .5}" preserveAspectRatio="none"/></pattern>`; }).join('') + st.rooms.map(r => `<clipPath id="cp-${r.id}"><path d="${path(r.pts)}"/></clipPath>`).join(''));
     const gp = Ld.querySelector('#gr'), gs = g * V.s; gp.setAttribute('width', gs); gp.setAttribute('height', gs); gp.setAttribute('x', V.x % gs); gp.setAttribute('y', V.y % gs);
-    Lg.setAttribute('width', b.width); Lg.setAttribute('height', b.height); Lg.setAttribute('fill', 'url(#gr)'); root.setAttribute('transform', `translate(${V.x} ${V.y}) scale(${V.s})`);
+    Lg.setAttribute('width', b.width); Lg.setAttribute('height', b.height); Lg.setAttribute('fill', 'url(#gr)'); root.setAttribute('transform', `translate(${V.x} ${V.y}) scale(${V.s})`); backdrop(st.bg);
     put(Lr, `<g class="wsh">${st.rooms.map(r => `<path d="${path(r.pts)}" stroke-width="${M.T * 2 + 26}"/><path d="${path(r.pts)}" stroke-width="${M.T * 2 + 14}"/>`).join('')}</g>` + st.rooms.map(r => `<path d="${path(r.pts)}" class="wall" stroke-width="${M.T * 2}"/>`).join('')
       + st.rooms.map(r => `<path d="${path(r.pts)}" class="fl" data-r="${r.id}"${M.finish(r.floor, st) ? ` style="fill:url(#fl-${r.floor})"` : ''}/><g clip-path="url(#cp-${r.id})" class="ish">${[44, 26, 12].map(w => `<path d="${path(r.pts)}" stroke-width="${w}"/>`).join('')}</g>${sel?.id === r.id ? `<path d="${path(r.pts)}" class="rsel"/>` : ''}`).join('') + st.openings.map(o => opening(st, o, sel?.id === o.id)).join(''));
     items(st, sel, new Set(App.warns.flatMap(w => w.ids)));
@@ -1943,7 +2189,7 @@ const Plan = (() => {
   const grip = (p, h, r = coarse.matches ? 20 : 12) => `<circle data-h="${h}" cx="${p[0]}" cy="${p[1]}" r="${r / V.s}" class="hit"/>`;
   const ends = i => [-1, 1].map(s => [i.x + s * Math.cos(M.rad(i.r)) * i.w / 2, i.y + s * Math.sin(M.rad(i.r)) * i.w / 2]);   // bouts d'une cloison
 
-  const bounds = st => { const p = [...st.rooms.flatMap(r => r.pts), ...st.items.map(i => [i.x, i.y])]; if (!p.length) return [0, 0, 600, 400]; const x = p.map(q => q[0]), y = p.map(q => q[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
+  const bounds = st => { const p = [...st.rooms.flatMap(r => r.pts), ...st.items.map(i => [i.x, i.y])], b = st.bg; if (b && !b.off) p.push([b.x, b.y], [b.x + b.W, b.y + b.H]); if (!p.length) return [0, 0, 600, 400]; const x = p.map(q => q[0]), y = p.map(q => q[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
   function splitView([a, b]) {
     const c = M.cut(App.st, a, b), H = c && M.halves(c); if (!H) return `<path d="M${a.join(' ')}L${b.join(' ')}" class="draft"/>`;
     return `<path d="M${c.p.p.join(' ')}L${c.q.p.join(' ')}" class="draft" style="stroke-width:${Math.max(3, M.T * V.s)};stroke-dasharray:none;opacity:.75"/>` + H.map(P => chip(...M.centroid(P), M.area(P).toFixed(1).replace('.', ',') + ' m²')).join('');
@@ -1961,8 +2207,8 @@ const Plan = (() => {
     V.s = M.clamp(Math.min((r - F.l - (low ? 38 : g) * 2) / Math.max(X - x, 1), (F.b - F.t - g * 2) / Math.max(Y - y, 1)), .1, 3); V.x = (F.l + r - (x + X) * V.s) / 2; V.y = (F.t + F.b - (y + Y) * V.s) / 2; render();
   }
   function zoom(f, cx, cy) { const b = svg.getBoundingClientRect(); cx ??= b.width / 2; cy ??= b.height / 2; const s = M.clamp(V.s * f, .08, 6); f = s / V.s; V.x = cx - (cx - V.x) * f; V.y = cy - (cy - V.y) * f; V.s = s; render(); }
-  const HINTS = {room: 'Tracez un rectangle : la pièce s’aligne sur ses voisines.', poly: 'Touchez chaque angle, autant que vous voulez, puis revenez au premier pour fermer. Échap annule.', measure: 'Glissez entre deux points : la mesure s’accroche aux murs, aux angles et aux meubles.', split: 'Tracez un trait en travers d’une pièce : la cloison ira d’un mur à l’autre.'};
-  function setTool(t) { tool = t === tool ? null : t; draft = measure = corner = null; if (tool && tool !== 'measure' && App.sel) App.select(null); document.querySelectorAll('[data-tool]').forEach(b => { b.classList.toggle('on', b.dataset.tool === tool); b.setAttribute('aria-pressed', b.dataset.tool === tool); }); document.getElementById('hint').textContent = HINTS[tool] || ''; svg.style.cursor = tool ? 'crosshair' : ''; render(); }
+  const HINTS = {wand: 'Touchez l’intérieur d’une pièce sur l’image : ses murs se tracent seuls.', bgmove: 'Faites glisser l’image pour la caler sous vos pièces.', room: 'Tracez un rectangle : la pièce s’aligne sur ses voisines.', poly: 'Touchez chaque angle, autant que vous voulez, puis revenez au premier pour fermer. Échap annule.', measure: 'Glissez entre deux points : la mesure s’accroche aux murs, aux angles et aux meubles.', split: 'Tracez un trait en travers d’une pièce : la cloison ira d’un mur à l’autre.'};
+  function setTool(t) { tool = t === tool ? null : t; draft = measure = corner = null; if (tool && tool !== 'measure' && App.sel) App.select(null); document.querySelectorAll('[data-tool]').forEach(b => { b.classList.toggle('on', b.dataset.tool === tool); b.setAttribute('aria-pressed', b.dataset.tool === tool); }); document.getElementById('hint').textContent = HINTS[tool] || ''; svg.style.cursor = tool ? 'crosshair' : ''; if (typeof Scan !== 'undefined') Scan.mark(); render(); }
 
   /* Accroche une coordonnée aux murs des autres pièces (alignement ou cloison mitoyenne) puis à la grille */
   function snapXY([x, y], skip) {
@@ -2019,7 +2265,7 @@ const Plan = (() => {
 
   /* Abandonne le geste en cours ; vrai s'il avait modifié le projet, qui est alors remis comme avant */
   function undoDrag() {
-    const d = drag; drag = null; if (!d || ['pan', 'poly', 'room', 'measure', 'split', 'frame'].includes(d.k) || !d.moved && !d.added) return false;
+    const d = drag; drag = null; if (!d || ['pan', 'poly', 'wand', 'room', 'measure', 'split', 'frame'].includes(d.k) || !d.moved && !d.added) return false;
     App.st = JSON.parse(d.before); corner = null; App.commit(); return true;
   }
   /* Retire le dernier angle posé, ou annule le geste ; busy : vrai aussi dès qu'un outil est actif */
@@ -2037,7 +2283,8 @@ const Plan = (() => {
     if (!pan && tool === 'room') { const a = snapXY(w); draft = {a, b: a}; drag = {...d, k: 'room'}; return; }
     if (!pan && tool === 'measure') { const a = e.altKey ? w : stick(w); measure = [a, a]; drag = {...d, k: 'measure'}; return; }
     if (!pan && tool === 'split') { const a = snapXY(w); draft = {split: [a, a]}; drag = {...d, k: 'split'}; return; }
-    if (!pan && tool === 'poly') { drag = {...d, k: 'poly'}; return; }
+    if (!pan && (tool === 'poly' || tool === 'wand')) { drag = {...d, k: tool}; return; }
+    if (!pan && tool === 'bgmove' && App.st.bg) { drag = {...d, k: 'bgmove', o: App.st.bg, at: [App.st.bg.x, App.st.bg.y]}; return; }
     const st = App.st; drag = {...d, k: 'pan', room: D.r};
     if (pan) return;
     if (D.h === 'flip' || D.h === 'out') { drag = null; const o = App.obj(); o[D.h] = o[D.h] ? 0 : 1; App.commit(); return; }
@@ -2063,9 +2310,10 @@ const Plan = (() => {
     if (!drag || (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5)) return;
     const w = world(e), dx = w[0] - drag.w[0], dy = w[1] - drag.w[1], o = drag.o; drag.moved = true;
     switch (drag.k) {
-      case 'pan': case 'poly': V.x = drag.x + e.clientX - drag.sx; V.y = drag.y + e.clientY - drag.sy; return render();
+      case 'pan': case 'poly': case 'wand': V.x = drag.x + e.clientX - drag.sx; V.y = drag.y + e.clientY - drag.sy; return render();
       case 'room': draft.b = snapXY(w); return render();
       case 'split': { const f = draft.split[0], q = draft.split[1] = snapXY(w), D = [Math.abs(w[0] - f[0]), Math.abs(w[1] - f[1])]; if (!e.altKey) for (const a of [0, 1]) if (D[a] < Math.max(10 / V.s, D[1 - a] * .14)) q[a] = f[a]; return render(); }
+      case 'bgmove': o.x = M.r2(drag.at[0] + dx); o.y = M.r2(drag.at[1] + dy); return render();
       case 'end': stretch(o, drag.i, drag.fixed, w, e.altKey); break;
       case 'measure': measure[1] = e.altKey ? w : stick(w); if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? measure[1][1] = measure[0][1] : measure[1][0] = measure[0][0]; return render();
       case 'item': { const q = {...o, x: Math.round(w[0] - drag.off[0]), y: Math.round(w[1] - drag.off[1])}, many = drag.set.length > 1;
@@ -2092,6 +2340,7 @@ const Plan = (() => {
       const N = M.split(App.st, c); if (!N) return App.toast('Trop près d’un angle ou d’un mur : décalez le trait.');
       const lost = M.lostText(M.fixOpenings(App.st)); setTool(null); App.sel = {t: 'room', id: N.id}; App.commit(); App.openInsp(); return App.toast(lost || `« ${N.name} » créée de l’autre côté de la cloison.`, {undo: true});
     }
+    if (d.k === 'wand' && !d.moved) return Scan.tap(d.w);
     if (d.k === 'poly' && !d.moved) {
       draft ??= {pts: [], cur: d.w}; const q = snapXY(d.w), f = draft.pts[0], l = draft.pts.at(-1);
       if (l) for (const a of [0, 1]) if (Math.abs(d.w[a] - l[a]) < 10 / V.s) q[a] = l[a];
@@ -2100,7 +2349,7 @@ const Plan = (() => {
       draft.pts.push(q); draft.cur = q; return render();
     }
     if (d.k === 'vertex' && !d.moved) { corner = {room: d.o.id, i: d.i, n: d.o.pts.length}; if (d.added) { App.commit(); App.toast('Angle ajouté : faites-le glisser pour changer la forme.'); } else render(); return; }
-    if (d.moved && !['pan', 'poly', 'measure'].includes(d.k)) { const lost = ['vertex', 'wall'].includes(d.k) ? M.lostText(M.fixOpenings(App.st)) : ''; App.commit(); if (lost) App.toast(lost, {undo: true}); }
+    if (d.moved && !['pan', 'poly', 'wand', 'measure'].includes(d.k)) { const lost = ['vertex', 'wall'].includes(d.k) ? M.lostText(M.fixOpenings(App.st)) : ''; App.commit(); if (lost) App.toast(lost, {undo: true}); }
     else if (!d.moved && d.tap) App.select('item', d.tap);
     else if (!d.moved && d.k === 'pan') d.hole ? App.select('opening', d.hole) : d.room ? App.select('room', d.room) : App.select(null);
     else if (!d.moved && d.k === 'item' && d.again) d.set.length > 1 ? App.select('item', d.o.id) : d.pile.length > 1 ? App.select('item', dug = d.pile[(d.pile.indexOf(d.o.id) + 1) % d.pile.length]) : App.openInsp();   // recliquer : objet du dessous
@@ -2432,13 +2681,13 @@ const UI = (() => {
     L.push(['Total HT', t.ht], ...t.vats.map(v => [`TVA ${nb(v.rate)} % sur ${eur(v.base, 2)}`, v.amount])); return L;
   }
   function budget() {
-    const st = App.st, S = st.set, t = App.tot, gap = S.budget - t.ttc, old = stale(); let c = '';
+    const st = App.st, S = st.set, t = App.tot, gap = S.budget - t.ttc, old = stale(), lost = Feeds.gone().length; let c = '';
     const share = t.ttc ? Math.round(t.ind / t.ttc * 100) : 0, D = t.L.filter(l => !l.xid), b20 = S.vatF === 20 ? 'Prix TTC' : 'Prix TTC base 20 %';
     const vat = (id, l, v) => `<label for="${id}">${l}<select id="${id}">${[20, 10, 5.5, 0].map(x => opt(x, nb(x) + ' %', v)).join('')}</select></label>`;
     morph($('budget'), `<div class="band top bud"><div><h1>${eur(t.ttc)}</h1><p class="lead">toutes taxes comprises</p><p>${S.budget ? (gap >= 0 ? `Il reste ${eur(gap)} sur un budget de ${eur(S.budget)}.` : `Dépassement de ${eur(-gap)} sur un budget de ${eur(S.budget)}.`) : 'Aucun budget visé.'}${share ? ` ${share} % du montant repose encore sur des prix indicatifs${t.indLab ? `, dont ${eur(t.indLab)} de pose` : ''}.` : ''}${t.todo ? ` ${t.todo} poste${t.todo > 1 ? 's' : ''} de travaux reste${t.todo > 1 ? 'nt' : ''} à chiffrer.` : ''}</p>
       <div class="acts" style="max-width:460px"><button class="btn pri" data-act="quote">Estimation à imprimer</button><button class="btn" data-act="csv">Liste d’achats CSV</button></div></div><div class="shot" id="shot" data-keep></div></div><div class="band rooms"><h2>Coût par pièce</h2>${rows(byRoom(t))}</div>
       <div class="band cols"><div>${old.length ? `<p class="note">${old.length} article(s) du projet ont un nouveau prix catalogue. <button class="btn" data-act="reprice">Mettre à jour les prix</button></p>` : ''}
-      <h2>Détail</h2><table class="stack"><thead><tr><th>Article</th><th class="n">Quantité</th><th class="n">${b20}</th><th class="n">Pose HT</th><th class="n">Total TTC</th></tr></thead><tbody>${D.map(l => (l.c !== c ? `<tr class="cat" data-k="${esc(l.c)}"><td colspan="5">${esc(c = l.c)} <span class="mute">${eur(t.cats[c])}</span></td></tr>` : '') +
+      ${lost ? `<p class="note">${lost} article${lost > 1 ? 's' : ''} du projet ne se vend${lost > 1 ? 'ent' : ''} plus. <button class="btn" data-act="autogone">Voir des équivalents</button></p>` : ''}<h2>Détail</h2><table class="stack"><thead><tr><th>Article</th><th class="n">Quantité</th><th class="n">${b20}</th><th class="n">Pose HT</th><th class="n">Total TTC</th></tr></thead><tbody>${D.map(l => (l.c !== c ? `<tr class="cat" data-k="${esc(l.c)}"><td colspan="5">${esc(c = l.c)} <span class="mute">${eur(t.cats[c])}</span></td></tr>` : '') +
         `<tr data-k="${esc(l.lid)}"><td><div class="art">${l.fid ? `<span class="tm" style="background-image:url(${Kit.floorCanvas(M.finish(l.fid, st)).url})"></span>` : `<span class="th tm" data-t="${esc(l.lid + '|' + l.n)}"></span>`}<div>${esc(l.n)}${l.gam ? ` <span class="mute">(${l.gam})</span>` : ''}<br><span class="tag ${l.src}">${l.src === 'ind' ? 'Prix indicatif' : l.src === 'imp' ? esc(l.s) + (l.date ? ', prix du ' + esc(l.date) : '') : 'Prix saisi' + (l.s !== CAT.GEN ? ', ' + esc(l.s) : '')}</span>${IMP.link(l.url) ? ` <a href="${esc(l.url)}" target="_blank" rel="noopener">Fiche</a>` : ''}${l.src === 'man' || l.labSrc === 'man' ? ` <button class="lk" data-act="resetline" data-v="${esc(l.lid)}">Rétablir</button>` : ''}</div></div></td><td class="n" data-l="Quantité"><span>${qty(l)}</span></td>
         <td class="n" data-l="${b20}"><span><input type="number" min="0" step="any" id="l-${esc(l.lid)}" data-line="${esc(l.lid)}" value="${l.pu}" aria-label="${b20} de ${esc(l.n)}"><small class="per">${per(l)}</small></span></td><td class="n" data-l="Pose HT">${S.labour ? `<span><input type="number" min="0" step="any" id="w-${esc(l.lid)}" data-line="${esc(l.lid)}" data-f="lab" value="${l.lab}" aria-label="Pose HT de ${esc(l.n)}"><small class="per">${l.u === 'u' ? (l.qty !== 1 ? 'l’unité' : '') : 'par ' + (l.u === 'ml' ? 'm' : l.u)}${l.labHt && l.qty !== 1 ? ', soit ' + eur(l.labHt) : ''}</small></span>` : '–'}</td><td class="n" data-l="Total TTC"><span><b>${eur(l.ttc, 2)}</b>${l.net ? `<br><span class="mute">−${nb(l.net * 100)} %</span>` : ''}</span></td></tr>`).join('') || '<tr><td colspan="5">Placez des meubles pour commencer le chiffrage.</td></tr>'}</tbody></table>
       <p class="mute">Videz un prix ou une pose pour revenir à la valeur d’origine.</p>${extras(st, t)}</div>
@@ -2460,7 +2709,8 @@ const UI = (() => {
       <div class="drop" id="drop"><p style="margin-top:0"><b>Déposez un fichier Excel ou CSV ici</b></p><button class="btn pri" data-act="import">Choisir un fichier</button><p class="mute" style="margin:12px 0 0">Tarif revendeur, classeur .xlsx ou flux d’affiliation. Mobilier, sols, peintures, portes et fenêtres : colonnes, unités et type reconnus automatiquement.</p></div></div>
       <div class="band cols"><div><h2>Catalogues chargés</h2><table class="stack"><thead><tr><th>Fournisseur</th><th class="n">Produits</th><th class="n">Prix du</th><th class="n">Ma remise (%)</th><th></th></tr></thead><tbody>
       <tr><td><b>Générique</b><br><span class="mute">Ordres de grandeur, sans lien avec une enseigne</span></td><td class="n" data-l="Produits">${CAT.items.length + CAT.openings.length + CAT.finishes.length}</td><td class="n" data-l="Prix du">indicatif</td><td class="n" data-l="Ma remise (%)"><input type="number" min="0" max="100" id="d-gen" data-sup="${CAT.GEN}" value="${S.sd[CAT.GEN] || 0}" aria-label="Remise Générique"></td><td></td></tr>
-      ${L.map(([s, g]) => `<tr data-s="${esc(s)}"><td><b>${esc(s)}</b>${g.n ? '' : '<br><span class="mute">Présent dans ce projet seulement</span>'}${g.e ? `<br><button class="btn" data-act="tocheck" data-s="${esc(s)}">${nb(g.e, 0)} à compléter</button>` : ''}</td><td class="n" data-l="Produits">${nb(g.n, 0)}</td><td class="n" data-l="Prix du">${esc(g.d || '–')}</td><td class="n" data-l="Ma remise (%)"><input type="number" min="0" max="100" id="d-${esc(IMP.hash(s))}" data-sup="${esc(s)}" value="${Object.hasOwn(S.sd, s) ? S.sd[s] : 0}" aria-label="Remise ${esc(s)}"></td><td class="n">${g.n ? `<button class="btn del" data-delsup="${esc(s)}">Retirer</button>` : ''}</td></tr>`).join('')}</tbody></table>
+      ${L.map(([s, g]) => `<tr data-s="${esc(s)}"><td><b>${esc(s)}</b>${g.n ? Feeds.of(s) && !Feeds.off(Feeds.of(s).id) ? '<br><span class="mute">Mis à jour chaque semaine</span>' : '' : '<br><span class="mute">Présent dans ce projet seulement</span>'}${g.e ? `<br><button class="btn" data-act="tocheck" data-s="${esc(s)}">${nb(g.e, 0)} à compléter</button>` : ''}</td><td class="n" data-l="Produits">${nb(g.n, 0)}</td><td class="n" data-l="Prix du">${esc(g.d || '–')}</td><td class="n" data-l="Ma remise (%)"><input type="number" min="0" max="100" id="d-${esc(IMP.hash(s))}" data-sup="${esc(s)}" value="${Object.hasOwn(S.sd, s) ? S.sd[s] : 0}" aria-label="Remise ${esc(s)}"></td><td class="n">${g.n ? `<button class="btn del" data-delsup="${esc(s)}">Retirer</button>` : ''}</td></tr>`).join('')}</tbody></table>
+      ${Feeds.list.filter(x => Feeds.off(x.id)).map(x => `<p>${esc(x.s)}, ${nb(x.n, 0)} produits. <button class="btn" data-act="autoon" data-id="${esc(x.id)}">Ajouter ce catalogue</button></p>`).join('')}${Feeds.list.length ? '<p class="mute">Les catalogues mis à jour chaque semaine viennent des flux d’affiliation des enseignes : un achat fait depuis leurs liens peut nous rapporter une commission, sans changer votre prix.</p>' : ''}
       <div class="acts"><button class="btn" data-act="newprod">Ajouter un produit à la main</button><button class="btn" data-act="model">Modèle CSV à remplir</button></div></div>
       <div><h2>Où obtenir les fichiers</h2><p><b>Fournisseurs professionnels.</b> Demandez votre tarif revendeur en Excel ou CSV à votre contact commercial.</p><p><b>Grandes enseignes.</b> Leurs prix ne sont pas en accès libre. Celles qui ont un programme d’affiliation y fournissent un flux de produits, après inscription.</p><p><b>Quelques articles.</b> Cherchez-les sur le site de l’enseigne et saisissez prix et dimensions.</p>
       <div class="shops">${CAT.shops.map(([n, d]) => `<a href="https://www.${d}" target="_blank" rel="noopener">${n}</a>`).join('')}</div></div></div>`);
@@ -2473,7 +2723,7 @@ const UI = (() => {
   /* Vignette d'un modèle : son plan, dessiné avec les symboles */
   const mini = k => { const st = M.template(k), P = st.rooms.flatMap(r => r.pts); if (!P.length) return '<svg viewBox="0 0 120 80"><path d="M20 16h80v48H20z" stroke-dasharray="6 6"/><path d="M60 30v20M50 40h20"/></svg>'; const x = P.map(q => q[0]), y = P.map(q => q[1]), a = Math.min(...x) - 14, b = Math.min(...y) - 14; return `<svg viewBox="${a} ${b} ${Math.max(...x) - a + 14} ${Math.max(...y) - b + 14}">${st.rooms.map(r => `<path d="M${r.pts.map(q => q.join(' ')).join('L')}Z" class="mw" style="fill:${M.finish(r.floor)?.col || '#ddd'}"/>`).join('')}${st.items.slice().sort((m, n) => m.z + m.h - n.z - n.h).map(i => `<g class="sy" transform="translate(${i.x} ${i.y}) rotate(${i.r})">${SYM(i.p.k, i.w, i.d)}</g>`).join('')}</svg>`; };
   const TPL = [['t2', 'Appartement T2', '5 pièces meublées'], ['studio', 'Studio 25 m²', 'Lit, cuisine, salle d’eau'], ['cuisine', 'Cuisine', 'Équipée, 13 m²'], ['sdb', 'Salle de bain', '6 m²'], ['vide', 'Plan vierge', 'Dessinez vos pièces']];
-  const starter = () => `<form class="mydim"><h3>Une pièce à mes dimensions</h3><div class="g3"><label>Pièce<select name="t">${CAT.types.filter(t => t !== 'Autre').map(t => opt(t, t, 'Séjour')).join('')}</select></label><label>Longueur (m)<input name="a" inputmode="decimal" value="5" required></label><label>Largeur (m)<input name="b" inputmode="decimal" value="4" required></label></div><label class="chk"><input type="checkbox" name="m" checked>Meubler automatiquement</label><p class="err" role="alert"></p><button class="btn pri">Créer cette pièce</button></form><h3>Ou partir d’un modèle</h3><div class="tpl">${TPL.map(t => `<button type="button" data-tpl="${t[0]}">${mini(t[0])}${t[1]}<small>${t[2]}</small></button>`).join('')}</div>`;
+  const starter = () => `<button type="button" class="scanb" data-act="scan0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5V6a2 2 0 012-2h2.5M16.5 4H19a2 2 0 012 2v2.5M21 15.5V18a2 2 0 01-2 2h-2.5M7.5 20H5a2 2 0 01-2-2v-2.5M7.5 8h9v8h-9zM12 8v4H7.5"/></svg><span><b>Partir d’une photo ou d’un PDF</b><small>Votre plan existant, à retracer automatiquement</small></span></button><form class="mydim"><h3>Une pièce à mes dimensions</h3><div class="g3"><label>Pièce<select name="t">${CAT.types.filter(t => t !== 'Autre').map(t => opt(t, t, 'Séjour')).join('')}</select></label><label>Longueur (m)<input name="a" inputmode="decimal" value="5" required></label><label>Largeur (m)<input name="b" inputmode="decimal" value="4" required></label></div><label class="chk"><input type="checkbox" name="m" checked>Meubler automatiquement</label><p class="err" role="alert"></p><button class="btn pri">Créer cette pièce</button></form><h3>Ou partir d’un modèle</h3><div class="tpl">${TPL.map(t => `<button type="button" data-tpl="${t[0]}">${mini(t[0])}${t[1]}<small>${t[2]}</small></button>`).join('')}</div>`;
   const toPlan = () => document.querySelector('nav [data-tab=plan]').click();
   function wire(el, done) {
     el.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { done(); $('toast').classList.remove('on'); App.open(M.template(b.dataset.tpl)); if (b.dataset.tpl === 'vide') toPlan(); });
@@ -2611,6 +2861,202 @@ const UI = (() => {
   }
   return {$, esc, eur, nb, morph, filters, cards, more() { shown += 120; cards(false); }, inspector, budget, suppliers, templates, welcome, help, product, toCheck, importer, quote, quoteDialog, projects, note, freshShot, shopping, open, close, ask, stale, all};
 })();
+</script><script>/* Plan importé : photo, image ou PDF, recadré et redressé, mis à l'échelle, puis posé sous le plan pour y retrouver ou y tracer les pièces.
+   Le projet ne garde que la position (st.bg) ; l'image elle-même est dans la base du navigateur (App.images). */
+const Scan = (() => {
+  const {$, esc, nb} = UI, coarse = matchMedia('(pointer:coarse)'), small = matchMedia('(max-width:900px),(max-height:500px)'), num = v => parseFloat(String(v).replace(/\s/g, '').replace(',', '.'));
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); return [c, x]; };
+  const picture = src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(Error('image illisible')); i.src = src; });
+  const dataURL = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsDataURL(f); });
+  const pause = () => new Promise(ok => setTimeout(ok, 30));
+  const KIND = /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif|pdf)$/i, isPlan = f => /^image\/(?!svg)|^application\/pdf/.test(f.type) || KIND.test(f.name);
+  let job = 0;                                                    // un seul import à la fois : le dernier demandé l'emporte
+
+  /* ---------- lecture du fichier ---------- */
+  let pdf; const script = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(Error('lecteur')); }; document.head.append(s); });
+  const loadPdf = () => pdf ??= (async () => { if (!window.pdfjsLib) await script('vendor/pdf.min.js'); if (!window.pdfjsWorker) await script('vendor/pdf.worker.min.js'); return window.pdfjsLib; })().catch(e => { pdf = null; throw e; });
+  /* zone : [x, y, largeur, hauteur] en parts de la page, dessinée à pleine finesse */
+  async function page(doc, n, [zx, zy, zw, zh] = [0, 0, 1, 1]) {
+    const p = await doc.getPage(n), v = p.getViewport({scale: 1}), k = 2400 / Math.max(v.width * zw, v.height * zh), V = p.getViewport({scale: k, offsetX: -zx * v.width * k, offsetY: -zy * v.height * k}), [c, x] = canvas(Math.round(v.width * zw * k), Math.round(v.height * zh * k)); await p.render({canvasContext: x, viewport: V}).promise; return c;
+  }
+  async function shot(f) {                                        // image, ramenée à 2 400 points au plus
+    const i = await picture(await dataURL(f)), k = Math.min(1, 2400 / Math.max(i.naturalWidth, i.naturalHeight)), [c, x] = canvas(Math.max(1, Math.round(i.naturalWidth * k)), Math.max(1, Math.round(i.naturalHeight * k))); x.drawImage(i, 0, 0, c.width, c.height); return c;
+  }
+  async function take(f) {
+    const id = ++job, isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name); if (f.size > 8e7) return App.toast('Ce fichier dépasse 80 Mo : enregistrez-le en plus petit et réessayez.');
+    UI.open('<h2>Ouverture du plan…</h2><p class="mute">Quelques secondes.</p>'); await pause();
+    try {
+      if (!isPdf) { const c = await shot(f); if (id === job) crop({c, photo: true}); return; }
+      let lib; try { lib = await loadPdf(); } catch { throw Error('Le lecteur de PDF n’a pas pu se charger. Faites une capture d’écran du plan et importez l’image.'); }
+      let doc; try { doc = await lib.getDocument({data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false, disableFontFace: false}).promise; } catch (e) { throw Error(e?.name === 'PasswordException' ? 'Ce PDF est protégé par un mot de passe.' : 'Ce PDF est illisible.'); }
+      const c = await page(doc, 1); if (id === job) crop({c, doc, n: 1});
+    } catch (e) { if (id !== job) return; UI.close(); App.toast(/^(Le lecteur|Ce PDF)/.test(e?.message) ? e.message : /heic|heif/i.test(f.name + f.type) ? 'Ce navigateur ne lit pas les photos HEIC : convertissez-la en JPEG, ou faites une capture d’écran.' : 'Cette image n’a pas pu être lue.'); }
+  }
+
+  /* ---------- image à points déplaçables, avec loupe ---------- */
+  function board(el, c, pts, draw, moved, tall = 52) {
+    const W = c.width, H = c.height, src = c.toDataURL('image/jpeg', .85), box = document.createElement('div'); box.className = 'board';
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="aspect-ratio:${W}/${H};width:min(100%,calc(${tall}dvh * ${W / H}))"><image href="${src}" width="${W}" height="${H}"/><g></g></svg><div class="loupe" hidden><svg><image href="${src}" width="${W}" height="${H}"/><g></g></svg></div>`;
+    el.replaceChildren(box); const [svg, lens] = box.querySelectorAll('svg'), over = svg.querySelector('g'), lover = lens.querySelector('g'), L = box.querySelector('.loupe'); let on = null, off = [0, 0];
+    const px = () => W / (svg.getBoundingClientRect().width || 1), at = e => { const b = svg.getBoundingClientRect(); return [(e.clientX - b.left) * W / b.width, (e.clientY - b.top) * H / b.height]; };
+    const paint = () => {
+      const u = px(); over.innerHTML = draw(u) + pts.map((p, i) => `<g data-p="${i}" tabindex="0" role="slider" aria-label="Point ${i + 1}" aria-valuetext="${Math.round(p[0])}, ${Math.round(p[1])}"><circle cx="${p[0]}" cy="${p[1]}" r="${24 * u}" class="hit"/><circle cx="${p[0]}" cy="${p[1]}" r="${10 * u}" class="pt"/><circle cx="${p[0]}" cy="${p[1]}" r="${1.6 * u}" class="dot1"/></g>`).join('');
+      L.hidden = on == null; if (on == null) return; const p = pts[on], z = 34 * u, b = svg.getBoundingClientRect(); L.classList.toggle('r', p[0] / W < .5 && p[1] < 150 * u && b.width > 260); lens.setAttribute('viewBox', `${p[0] - z} ${p[1] - z} ${2 * z} ${2 * z}`); lover.innerHTML = draw(u / 2.4) + `<path d="M${p[0] - z} ${p[1]}H${p[0] - 4 * u}M${p[0] + 4 * u} ${p[1]}H${p[0] + z}M${p[0]} ${p[1] - z}V${p[1] - 4 * u}M${p[0]} ${p[1] + 4 * u}V${p[1] + z}" class="aim" stroke-width="${.8 * u}"/>`;
+    };
+    const put = (i, p) => { pts[i] = [M.clamp(p[0], 0, W), M.clamp(p[1], 0, H)]; paint(); moved(); };
+    svg.addEventListener('pointerdown', e => { const p = at(e), u = px(); let b = 44 * u; on = null; pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < b) { b = d; on = i; } }); if (on == null) return; e.preventDefault(); off = [pts[on][0] - p[0], pts[on][1] - p[1]]; svg.setPointerCapture(e.pointerId); paint(); });
+    svg.addEventListener('pointermove', e => { if (on == null || !e.buttons && e.pointerType === 'mouse') return; const p = at(e); put(on, [p[0] + off[0], p[1] + off[1]]); });
+    for (const t of ['pointerup', 'pointercancel']) svg.addEventListener(t, () => { if (on != null) { on = null; paint(); } });
+    svg.addEventListener('keydown', e => { const i = e.target.closest?.('[data-p]')?.dataset.p, d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key]; if (i == null || !d) return; e.preventDefault(); const k = e.shiftKey ? 20 : 2; put(+i, [pts[i][0] + d[0] * k, pts[i][1] + d[1] * k]); svg.querySelector(`[data-p="${i}"]`)?.focus(); });
+    paint(); requestAnimationFrame(paint); return paint;
+  }
+  const steps = n => `<p class="stp" aria-label="Étape ${n} sur 2"><i class="on"></i><i${n > 1 ? ' class="on"' : ''}></i></p>`;
+
+  /* ---------- étape 1 : cadrer et redresser ---------- */
+  function crop(o) {
+    const {c} = o, W = c.width, H = c.height; o.q ??= [[0, 0], [W, 0], [W, H], [0, H]]; const Q = o.q, full = () => Q.every((p, i) => p[0] === [0, W, W, 0][i] && p[1] === [0, 0, H, H][i]);
+    UI.open(`${steps(1)}<h2>Cadrez le plan</h2><p class="mute">${o.doc ? 'Faites glisser les 4 coins autour du plan à garder.' : 'Placez les 4 coins sur ceux du dessin, par exemple aux angles des murs extérieurs. L’image est recadrée et redressée.'}</p><div id="bd"></div><p class="err" role="alert"></p>
+      <div class="acts wrap">${o.doc?.numPages > 1 ? `<label class="pg">Page<select id="pg">${Array.from({length: Math.min(o.doc.numPages, 300)}, (_, i) => `<option${i + 1 === o.n ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}<button class="btn" id="tr">Tourner</button><span class="sp"></span><button class="btn" id="dno">Annuler</button><button class="btn pri" id="dok">Continuer</button></div>`);
+    const err = $('dlg').querySelector('.err'), ok = () => full() || TRACE.quadOk(Q, W, H);
+    board($('bd'), c, Q, u => `<path d="M0 0H${W}V${H}H0ZM${Q.map(p => p.join(' ')).join('L')}Z" class="veil"/><path d="M${Q.map(p => p.join(' ')).join('L')}Z" class="quad" stroke-width="${2 * u}"/>`, () => { err.textContent = ok() ? '' : 'Les coins se croisent ou sont trop proches.'; });
+    if ($('pg')) $('pg').onchange = async e => { const id = ++job, n = +e.target.value; try { const d = await page(o.doc, n); if (id === job) crop({...o, c: d, n, q: null, turned: false}); } catch { err.textContent = 'Cette page n’a pas pu être affichée.'; } };
+    $('tr').onclick = () => { const [d, x] = canvas(H, W); x.translate(H, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); crop({...o, c: d, turned: true, q: full() ? null : [3, 0, 1, 2].map(i => [H - Q[i][1], Q[i][0]])}); };
+    $('dno').onclick = stop; $('dok').onclick = async () => {
+      if (!ok()) return; let d = c; if (!full()) {
+        $('dok').disabled = true; $('dok').textContent = 'Redressement…'; await pause(); const box = !o.photo && Q.every((p, i) => Math.abs(p[0] - Q[[3, 2, 1, 0][i]][0]) < 4 && Math.abs(p[1] - Q[[1, 0, 3, 2][i]][1]) < 4), [w, h] = box ? [Math.round(Q[1][0] - Q[0][0]), Math.round(Q[3][1] - Q[0][1])] : TRACE.warpSize(Q, W, H);
+        if (box && o.doc && !o.turned) { try { d = await page(o.doc, o.n, [Q[0][0] / W, Q[0][1] / H, w / W, h / H]); } catch {} }
+        else {
+        const out = TRACE.warp(c.getContext('2d').getImageData(0, 0, W, H).data, W, H, Q, w, h); let x; [d, x] = canvas(w, h); x.putImageData(new ImageData(out, w, h), 0, 0); }
+      }
+      scale({c: d, back: () => crop(o), photo: o.photo && !full()});
+    };
+  }
+
+  /* ---------- étape 2 : échelle ---------- */
+  /* L1² = (kx·dx1)² + (ky·dy1)² : deux cotes de sens différents donnent aussi la déformation */
+  function solve(a, A, b, B) {
+    const d = (p, i) => (p[1][i] - p[0][i]) ** 2, l = Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]), k = A / l; if (!b) return [k, k];
+    const D = d(a, 0) * d(b, 1) - d(a, 1) * d(b, 0), x = (A * A * d(b, 1) - B * B * d(a, 1)) / D, y = (B * B * d(a, 0) - A * A * d(b, 0)) / D; return x > 0 && y > 0 && Math.max(x / y, y / x) < 2.25 ? [Math.sqrt(x), Math.sqrt(y)] : null;
+  }
+  function scale(o) {
+    const {c} = o, W = c.width, H = c.height, P = o.p ??= [[W * .25, H * .5], [W * .75, H * .5]], has = App.st.rooms.length + App.st.items.length > 0;
+    UI.open(`${steps(2)}<h2>Donnez l’échelle</h2><p class="mute">Placez les deux points aux bouts d’une cote connue, la plus longue possible. Pas de cote ? Prenez la largeur d’une porte, souvent 83 cm.</p><div id="bd"></div>
+      <form id="sf"><div class="g2"><label for="l1"><span><i class="k1"></i>Longueur réelle (m)</span><input id="l1" inputmode="decimal" autocomplete="off" placeholder="par exemple 4,20" value="${esc(o.l1 ?? '')}"></label>${P.length > 2 ? `<label for="l2"><span><i class="k2"></i>Seconde cote (m)</span><input id="l2" inputmode="decimal" autocomplete="off" value="${esc(o.l2 ?? '')}"></label>` : ''}</div>
+      ${P.length > 2 ? '' : '<button type="button" class="link" id="more2">Ajouter une cote dans l’autre sens, plus précis pour une photo</button>'}
+      ${has && !o.keep ? `<label for="to">Où le poser ?<select id="to"><option value="new">Dans un nouveau projet</option><option value="here">Sous « ${esc(App.st.name)} »</option></select></label>` : ''}<p class="err" role="alert" id="se"></p><p class="mute" id="sz"></p>
+      <div class="acts"><button type="button" class="btn" id="dno">${o.back ? 'Retour' : 'Annuler'}</button><button class="btn pri">${o.keep ? 'Changer l’échelle' : 'Poser le plan'}</button></div></form>`);
+    const seg = i => [P[i], P[i + 1]], cm = v => { const n = num(v); return n > 0 ? n * 100 : NaN; }, get = () => { const a = cm($('l1').value), b = $('l2') ? cm($('l2').value) : null; return !(a >= 20 && a <= 20000) || b != null && !(b >= 20 && b <= 20000) ? 0 : solve(seg(0), a, b && seg(2), b); };
+    const info = () => { const k = get(); $('sz').textContent = k ? `L’image entière représente ${nb(W * k[0] / 100, 1)} × ${nb(H * k[1] / 100, 1)} m.` : ''; if (k) $('se').textContent = ''; };
+    board($('bd'), c, P, u => [0, 2].filter(i => P[i]).map(i => `<path d="M${P[i].join(' ')}L${P[i + 1].join(' ')}" class="rule r${i}" stroke-width="${3.4 * u}"/>`).join(''), info, small.matches ? 38 : 44);
+    $('l1').oninput = info; if ($('l2')) $('l2').oninput = info; info(); if (!coarse.matches) $('l1').focus();
+    if ($('more2')) $('more2').onclick = () => { const flat = Math.abs(P[1][0] - P[0][0]) >= Math.abs(P[1][1] - P[0][1]); P.push(...flat ? [[W * .5, H * .25], [W * .5, H * .75]] : [[W * .25, H * .5], [W * .75, H * .5]]); scale({...o, l1: $('l1').value}); };
+    $('dno').onclick = o.back || stop; $('sf').onsubmit = async e => {
+      e.preventDefault(); const k = get(); if (!k) { $('se').textContent = k === null ? 'Ces deux cotes ne vont pas ensemble : prenez-en une dans chaque sens et vérifiez les longueurs.' : 'Indiquez la longueur en mètres, par exemple 4,20.'; return; }
+      const w = W * k[0], h = H * k[1]; if (Math.max(w, h) > 30000 || Math.min(w, h) < 50) { $('se').textContent = `Le plan ferait ${nb(w / 100, 1)} × ${nb(h / 100, 1)} m : vérifiez la longueur.`; return; }
+      if (o.keep) { Object.assign(App.st.bg, {W: w, H: h}); shown = true; UI.close(); App.commit(); Plan.fit(); return; }
+      const here = $('to')?.value === 'here' || !has; UI.close(); await place(c, w, h, here);
+    };
+  }
+  const stop = () => { job++; UI.close(); };
+  async function place(c, W, H, here) {
+    const id = M.uid(), url = c.toDataURL('image/jpeg', .82), kept = await App.images.put(id, url);
+    if (!here) { const st = M.blank('Mon plan'); if (!App.open(st)) return; }
+    const st = App.st; let x = 0, y = 0; if (st.rooms.length) { const p = st.rooms.flatMap(r => r.pts), a = [0, 1].map(i => (Math.min(...p.map(q => q[i])) + Math.max(...p.map(q => q[i]))) / 2); x = a[0] - W / 2; y = a[1] - H / 2; }
+    st.bg = {id, x: M.r2(x), y: M.r2(y), W: M.r2(W), H: M.r2(H), o: .8}; document.querySelector('nav [data-tab=plan]').click(); App.select(null); shown = true; App.commit(); Plan.fit();
+    if (!kept) App.toast('L’image n’a pas pu être enregistrée dans ce navigateur : elle disparaîtra à la fermeture. Tracez vos pièces maintenant.');
+  }
+
+  /* ---------- commandes sur la page ---------- */
+  let shown = false; const ico = d => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+  function panel(on = shown) {
+    shown = on; const b = App.st?.bg, p = $('bgp'); $('tools').querySelector('[data-act=scan]').classList.toggle('has', !!b); if (!b || !on) { p.hidden = true; return; } const n = App.st.rooms.length;
+    const h = `<div class="bgh"><b>Plan importé</b><button data-act="bgclose" aria-label="Réduire">×</button></div>${b.off ? '<button class="btn pri" data-act="bgshow">Afficher l’image</button>' : `<button class="btn${n ? '' : ' pri'}" data-act="bgall">Trouver les pièces</button><button class="btn" data-tool="wand">Toucher une pièce</button><label>Image<input type="range" id="bgo" min="10" max="100" value="${Math.round((b.o ?? .8) * 100)}" aria-label="Netteté de l’image"></label>`}<div class="bgl">${b.off ? '' : `<button data-act="bgscale">Échelle</button><button data-tool="bgmove">Déplacer</button><button data-act="bgshow">Masquer</button>`}<button data-act="scannew">Remplacer</button><button data-act="bgdel">Retirer</button></div>`;
+    p.hidden = false; UI.morph(p, h); mark();
+  }
+  /* outil choisi : sur téléphone, le panneau laisse la place au plan */
+  const mark = () => { if (small.matches && ['wand', 'bgmove'].includes(Plan.tool) && shown) panel(false); $('bgp').querySelectorAll('[data-tool]').forEach(b => { b.classList.toggle('on', b.dataset.tool === Plan.tool); b.setAttribute('aria-pressed', b.dataset.tool === Plan.tool); }); };
+
+  /* ---------- pièces reconnues ---------- */
+  let memo = null;
+  async function reading() {
+    const b = App.st.bg, key = [b.id, b.W, b.H].join(); if (memo?.key === key) return memo.R; const src = await App.images.get(b.id); if (!src) return null; const i = await picture(src);
+    const cm = Math.max(.9, Math.max(b.W, b.H) / 1250), w = Math.max(8, Math.round(b.W / cm)), h = Math.max(8, Math.round(b.H / cm)), [, x] = canvas(w, h); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h); for (let k = 0; k < g.length; k++) g[k] = d[k * 4] * .3 + d[k * 4 + 1] * .59 + d[k * 4 + 2] * .11;
+    const R = TRACE.read(g, w, h, cm); memo = {key, R}; return R;
+  }
+  const busy = async f => { const p = document.body; if (p.classList.contains('wait')) return; p.classList.add('wait'); App.toast('Lecture du plan…'); await pause(); try { return await f(); } catch { App.toast('Le plan n’a pas pu être lu. Tracez les pièces à la main par-dessus.'); } finally { p.classList.remove('wait'); } };
+  /* Contour lu → contour posé : aligné sur les pièces voisines, à une cloison près */
+  function fit(P, rooms) {
+    const b = App.st.bg, Q = P.map(p => [p[0] + b.x, p[1] + b.y]), out = Q.map(p => p.slice());
+    Q.forEach((a, i) => { const j = (i + 1) % Q.length, c = Q[j]; for (const k of [0, 1]) { if (a[k] !== c[k]) continue; const lo = Math.min(a[1 - k], c[1 - k]), hi = Math.max(a[1 - k], c[1 - k]); let v = Math.round(a[k]), d = 6; for (const r of rooms) r.pts.forEach((p, n) => { const q = r.pts[(n + 1) % r.pts.length]; if (p[k] !== q[k]) return; const near = Math.min(hi, Math.max(p[1 - k], q[1 - k])) - Math.max(lo, Math.min(p[1 - k], q[1 - k])) > -40; for (const o of near ? [0, M.T, -M.T] : [0]) if (Math.abs(p[k] + o - a[k]) < d) { d = Math.abs(p[k] + o - a[k]); v = p[k] + o; } }); out[i][k] = out[j][k] = v; } });
+    const R = M.orient(out.map(p => p.map(Math.round))); return M.validRoom(R) ? R : (Q.length > 2 && M.validRoom(M.orient(Q.map(p => p.map(Math.round))))) ? M.orient(Q.map(p => p.map(Math.round))) : null;
+  }
+  const taken = (P, rooms) => { const c = M.centroid(P); return rooms.some(r => M.inside(c, r.pts) || M.inside(M.centroid(r.pts), P)); };
+  function create(L) {
+    const st = App.st, N = []; let k = st.rooms.length + 1; for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { const pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; while (st.rooms.some(r => r.name === `Pièce ${k}`)) k++; const r = M.newRoom(`Pièce ${k}`, 'Autre', pts); st.rooms.push(r); N.push(r); } return N;
+  }
+  const all = () => busy(async () => {
+    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L);
+    if (!N.length) return App.toast(st.rooms.length && L.length ? 'Toutes les pièces reconnues sont déjà tracées.' : 'Aucune pièce fermée reconnue. Vérifiez l’échelle, essayez « Toucher une pièce », ou tracez-les avec « Forme libre ».');
+    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. Comparez avec l’image : touchez une pièce pour la nommer ou corriger ses murs.`, {undo: true});
+  });
+  const tap = p => busy(async () => {
+    const st = App.st, b = st.bg, R = await reading(); if (st !== App.st || !b) return; if (!R) return lost(); const x = (p[0] - b.x) / R.cm, y = (p[1] - b.y) / R.cm, P = TRACE.roomAt(R, x, y); if (!P) return App.toast('Pas de pièce fermée à cet endroit. Tracez-la avec « Pièce » ou « Forme libre ».');
+    const N = create([P]); if (!N.length) return App.toast('Cette pièce est déjà tracée, ou chevauche sa voisine.'); Plan.setTool(null); App.sel = {t: 'room', id: N[0].id}; App.commit(); App.openInsp(); App.toast(`« ${N[0].name} » créée, ${nb(M.area(N[0].pts), 1)} m². Vérifiez ses murs et donnez-lui un nom.`, {undo: true});
+  });
+  const lost = () => App.toast('L’image du plan n’est plus dans ce navigateur. Réimportez-la avec « Remplacer ».');
+
+  /* ---------- entrée ---------- */
+  function start() {
+    const b = App.st.bg; if (b && $('bgp').hidden) return panel(true); if (b) return panel(false); ask();
+  }
+  function ask() {
+    UI.open(`<h2>Partir d’un plan existant</h2><p>Photo d’un plan papier, capture d’écran, image ou PDF. Vous le cadrez, vous donnez une cote, et les pièces se tracent dessus.</p><div class="acts wrap">${coarse.matches ? '<button class="btn pri" id="cam">Prendre une photo</button>' : ''}<button class="btn${coarse.matches ? '' : ' pri'}" id="fil">Choisir un fichier</button><button class="btn" id="dno">Annuler</button></div><p class="mute">Pour une photo nette : posez le plan à plat, sans ombre, et cadrez-le en entier. Rien n’est envoyé, tout reste sur votre appareil.</p>`);
+    if ($('cam')) $('cam').onclick = () => App.pick('image/*', take, true); $('fil').onclick = () => App.pick('image/*,application/pdf,.pdf', take); $('dno').onclick = stop;
+  }
+  const act = {
+    scan: start, scannew: ask, scan0() { $('welcome')?.remove(); ask(); }, bgclose: () => panel(false), bgall: all,
+    async bgscale() { const b = App.st.bg, src = await App.images.get(b.id); if (!src) return lost(); const i = await picture(src), [c, x] = canvas(i.naturalWidth, i.naturalHeight); x.drawImage(i, 0, 0); scale({c, keep: true, p: [[c.width * .25, c.height * .5], [c.width * .75, c.height * .5]], l1: nb(b.W / 200, 2).replace(/\s/g, '')}); },
+    bgshow() { const b = App.st.bg; b.off ? delete b.off : b.off = 1; Plan.setTool(null); App.commit(); },
+    bgdel() { delete App.st.bg; Plan.setTool(null); App.commit(); App.toast('Image retirée. Les pièces tracées restent.', {undo: true}); },
+  };
+  document.addEventListener('input', e => { if (e.target.id !== 'bgo') return; App.st.bg.o = +e.target.value / 100; Plan.render(); });
+  document.addEventListener('change', e => { if (e.target.id === 'bgo') App.commit(); });
+  return {take, isPlan, act, panel, mark, tap, ask};
+})();
+</script><script>/* Catalogues automatiques : relus chaque semaine par GitHub (scripts/catalogues.mjs), consultés ici au plus deux fois par jour.
+   Leurs produits rejoignent la bibliothèque avec la marque « auto » ; ceux importés ou corrigés par l'utilisateur ne sont jamais remplacés. */
+const Feeds = (() => {
+  const HOME = 'https://raw.githubusercontent.com/k6vft5k7cw-glitch/logiciel-amenagement-interieur/catalogues/', KEY = 'atelier.auto', okId = v => typeof v === 'string' && /^[a-z0-9-]{1,60}$/.test(v), str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  const S = (() => { let o; try { o = JSON.parse(localStorage.getItem(KEY)); } catch {} return {at: 0, list: [], got: {}, off: {}, gone: {}, ...(o && typeof o === 'object' ? o : {})}; })(), save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+  const get = async f => { const r = await fetch(HOME + f, {cache: 'no-cache', credentials: 'omit', signal: AbortSignal.timeout?.(30000)}); if (!r.ok) throw Error(r.status); return r.json(); };
+  /* Catalogue reçu → bibliothèque : prix et fiches à jour, produits disparus retirés */
+  function apply(id, c) {
+    const L = (Array.isArray(c.items) ? c.items : []).slice(0, 5000).map(p => { const q = {...p, s: str(c.s, 80), date: str(c.date, 20), src: 'imp', auto: id}; delete q.next; return q.use ? M.saneFinish(q, q.id) : M.saneProduct(q); }).filter(p => p?.id && p.p > 0); if (!L.length) return;
+    const has = new Set(L.map(p => p.id)); App.editLib(lib => { const mine = new Set(lib.filter(p => !p.auto).map(p => p.id)); return IMP.merge(lib.filter(p => p.auto !== id || has.has(p.id) || p.ed), L.filter(p => !mine.has(p.id))).lib; });
+    S.got[id] = str(c.date, 20); S.gone[id] = Object.keys(c.gone && typeof c.gone === 'object' ? c.gone : {}).slice(0, 20000);
+  }
+  async function check(force) {
+    if (!force && Date.now() - S.at < 12 * 36e5) return; let i; try { i = await get('index.json'); } catch { return; }
+    S.list = (Array.isArray(i.list) ? i.list : []).filter(x => x && okId(x.id) && x.n > 0).slice(0, 200).map(x => ({id: x.id, s: str(x.s, 80), n: +x.n, date: str(x.date, 20)})); let n = 0;
+    for (const x of S.list) if (!S.off[x.id] && S.got[x.id] !== x.date) { try { apply(x.id, await get(x.id + '.json')); n++; } catch {} }
+    S.at = Date.now(); save(); App.redraw(); if (n) { const k = UI.stale().length, g = gone().length; App.toast(`Catalogues mis à jour.${k ? ` ${k} prix du projet ${k > 1 ? 'ont' : 'a'} changé.` : ''}${g ? ` ${g} article${g > 1 ? 's' : ''} du projet n’${g > 1 ? 'existent' : 'existe'} plus.` : ''}${k + g ? ' Voir l’onglet Budget.' : ''}`); }
+  }
+  /* Articles du projet que leur fournisseur ne propose plus */
+  function gone() { const all = new Set(Object.values(S.gone).flat()), lib = new Set(App.lib.map(p => p.id)), st = App.st, seen = new Map(); if (!all.size) return []; for (const i of [...st.items, ...st.openings]) if (i.p.src === 'imp' && all.has(i.p.id) && !lib.has(i.p.id)) (seen.get(i.p.id) || seen.set(i.p.id, []).get(i.p.id)).push(i); return [...seen.values()]; }
+  /* Produits réels les plus proches : même type, dimensions puis prix */
+  const like = p => App.lib.filter(q => q.k === p.k && !q.use && !!q.open === !!p.open).map(q => [Math.abs(q.w - p.w) / p.w * 2 + Math.abs(q.d - p.d) / Math.max(p.d, 20) + Math.abs(q.h - p.h) / Math.max(p.h, 20) * .5 + Math.abs(Math.log((q.p + 1) / ((p.p || 0) + 1))) * .8 + (q.est ? .3 : 0), q]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]);
+  function replace() {
+    const {esc, eur, nb, $} = UI, G = gone(); if (!G.length) return UI.close(), App.toast('Tous les articles du projet sont encore vendus.');
+    UI.open(`<h2>Articles qui ne sont plus vendus</h2><p class="mute">Choisissez un produit proche, ou gardez l’article tel quel.</p>${G.map((L, g) => { const p = L[0].p, N = like(p); return `<h3>${esc(p.n)}${L.length > 1 ? ` (${L.length})` : ''}</h3><p class="mute">${esc(p.s)}, ${nb(p.w)} × ${nb(p.open ? p.h : p.d)} cm, ${eur(p.p, 2)}</p>${N.map((q, n) => `<button class="alt" data-g="${g}" data-n="${n}"><span>${esc(q.n)}<br><span class="mute">${esc(q.s)}, ${nb(q.w)} × ${nb(q.open ? q.h : q.d)} cm</span></span><b>${eur(q.p, 2)}</b></button>`).join('') || '<p>Rien d’équivalent dans vos catalogues.</p>'}`; }).join('')}<div class="acts"><button class="btn" id="dno">Fermer</button></div>`); $('dno').onclick = UI.close;
+    $('dlg').querySelectorAll('[data-g]').forEach(b => b.onclick = () => { const L = G[+b.dataset.g], q = like(L[0].p)[+b.dataset.n]; let n = 0; for (const i of L) if (App.swap(i, q) !== false) n++; if (!n) return; App.commit(); replace(); App.toast(`Remplacé par « ${q.n} »`, {undo: true}); });
+  }
+  /* Retirer ou reprendre un catalogue automatique */
+  const of = s => S.list.find(x => IMP.norm(x.s) === IMP.norm(s));
+  const stop = s => { const x = of(s); if (!x) return; S.off[x.id] = 1; delete S.got[x.id]; delete S.gone[x.id]; save(); };
+  const act = {autogone: replace, async autoon(b) { const id = b.dataset.id; if (!okId(id)) return; b.disabled = true; delete S.off[id]; try { apply(id, await get(id + '.json')); save(); App.redraw(); } catch { S.off[id] = 1; b.disabled = false; App.toast('Ce catalogue n’a pas pu être chargé. Vérifiez votre connexion.'); } }};
+  return {check, gone, stop, of, act, get list() { return S.list; }, off: id => !!S.off[id]};
+})();
 </script><script>/* État, historique, enregistrement local et commandes. */
 const App = (() => {
   const {$, eur, esc} = UI, main = $('main'), KEY = 'atelier.p.';
@@ -2636,6 +3082,18 @@ const App = (() => {
     } catch { A.toast('La bibliothèque n’a pas pu être enregistrée dans ce navigateur : elle sera perdue à la fermeture.'); }
   };
   addEventListener('storage', e => { if (e.key === 'atelier.lib') readLib(); });
+  /* Images des plans importés, une par import, jamais modifiées ensuite : {d: adresse de données, t: date} sous « img:<id> » */
+  const pics = new Map(), IMG = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+  A.images = {
+    async put(id, d) { pics.set(id, d); try { await DB.run('readwrite', q => q.put({d, t: Date.now()}, 'img:' + id)); return true; } catch { return false; } },
+    async get(id) { if (pics.has(id)) return pics.get(id); try { const v = await DB.run('readonly', q => q.get('img:' + id)); if (IMG.test(v?.d)) { pics.set(id, v.d); return v.d; } } catch {} return null; },
+    /* Efface celles qu'aucun projet ne cite plus depuis une semaine */
+    async sweep() { try { const K = await DB.run('readonly', q => q.getAllKeys()), all = A.projects().map(p => p.text || '').join(); for (const k of K) if (/^img:/.test(k) && !all.includes(`"${k.slice(4)}"`)) { const v = await DB.run('readonly', q => q.get(k)); if (!(Date.now() - v?.t < 7 * 864e5)) await DB.run('readwrite', q => q.delete(k)); } } catch {} },
+  };
+  /* Projet prêt à exporter : l'image du plan voyage avec lui */
+  const pack = async o => { const d = o?.bg?.id && await A.images.get(o.bg.id); return d ? {...o, image: d} : o; };
+  /* Projet reçu : l'image prend un nouvel identifiant, pour ne jamais en remplacer une autre */
+  const unpack = async (o, s) => { if (!s?.bg) return; const has = await A.images.get(s.bg.id); if (typeof o.image === 'string' && o.image.length < 3e7 && IMG.test(o.image)) { if (has !== o.image) { s.bg.id = M.uid(); await A.images.put(s.bg.id, o.image); } } else if (!has) delete s.bg; };
   const today = () => new Date().toLocaleDateString('fr-FR');
 
   A.today = today;
@@ -2675,7 +3133,8 @@ const App = (() => {
     $('undo').disabled = pos < 1; $('redo').disabled = pos >= hist.length - 1;
     const n = A.warns.length; $('warn').hidden = !n; $('warn').textContent = n > 1 ? `${n} points à vérifier` : '1 point à vérifier';
   }
-  function draw() { if (undoAt != null && hist[pos] !== undoAt) hush(); compute(); head(); if (tab === 'plan') Plan.render(); if (tab === 'v3d') View3D.refresh(); if (tab === 'budget') keep('budget', UI.budget); if (tab === 'four') keep('four', UI.suppliers); UI.inspector(); A.quick(); $('empty').hidden = tab !== 'plan' || A.st.rooms.length > 0; }
+  function draw() { if (undoAt != null && hist[pos] !== undoAt) hush(); compute(); head(); if (tab === 'plan') Plan.render(); if (tab === 'v3d') View3D.refresh(); if (tab === 'budget') keep('budget', UI.budget); if (tab === 'four') keep('four', UI.suppliers); UI.inspector(); A.quick(); $('empty').hidden = tab !== 'plan' || A.st.rooms.length > 0 || !!A.st.bg; Scan.panel(); }
+  A.redraw = () => draw();
   function keep(id, f) { const s = $(id).scrollTop, a = document.activeElement?.id; f(); $(id).scrollTop = s; if (a && $(id).contains($(a))) $(a).focus({preventScroll: true}); }
   A.commit = () => { const s = JSON.stringify(A.st); if (s !== hist[pos]) { hist = hist.slice(Math.max(0, pos - 79), pos + 1); hist.push(s); pos = hist.length - 1; } save(); draw(); };
   A.live = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { compute(); head(); Plan.render(); }); };
@@ -2689,7 +3148,7 @@ const App = (() => {
   const reveal = () => requestAnimationFrame(() => { if (A.sel && tab === 'plan') { Plan.reveal?.(A.sel); place(); } });
   const above = () => { const s = $('insp'), h = small.matches && s.classList.contains('open') && !flat.matches ? s.offsetHeight : quickEl.hidden || quickEl.classList.contains('up') ? 0 : quickEl.offsetHeight; document.body.style.setProperty('--above', h + 'px'); };
   /* Partie du plan qu'aucun panneau ne recouvre, en pixels depuis son coin */
-  A.sheetBox = () => { const w = stage.clientWidth, h = stage.clientHeight, o = {l: 0, t: 64, r: w, b: h - (quickEl.hidden ? 0 : quickEl.offsetHeight + 16)}; if (small.matches) for (const id of ['insp', 'lib']) if ($(id).classList.contains('open')) flat.matches ? o.r = w - $(id).offsetWidth : o.b = Math.min(o.b, h - $(id).offsetHeight); return o; };
+  A.sheetBox = () => { const w = stage.clientWidth, h = stage.clientHeight, o = {l: 0, t: 64, r: w, b: h - (quickEl.hidden ? 0 : quickEl.offsetHeight + 16)}; const g = $('bgp'); if (tab === 'plan' && !g.hidden && g.offsetWidth) small.matches ? o.b = Math.min(o.b, g.offsetTop) : w > 620 && (o.l = g.offsetWidth + 8); if (small.matches) for (const id of ['insp', 'lib']) if ($(id).classList.contains('open')) flat.matches ? o.r = w - $(id).offsetWidth : o.b = Math.min(o.b, h - $(id).offsetHeight); return o; };
   const IC = {rot: 'M15.5 6.5A7 7 0 1017 11M16.5 2.5v4.5H12', dup: 'M7 7h9.5v9.5H7zM13 4V3.5H3.5V13H4', del: 'M3.5 5.5h13M8 5.5v-2h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 9v4.5M11.5 9v4.5', more: 'M3 5.5h14M3 10h14M3 14.5h9', furnish: 'M4 9V6a2 2 0 012-2h8a2 2 0 012 2v3M2.5 9.5v5.5h15V9.5h-3V12h-9V9.5zM4.5 15v2M15.5 15v2', shape: 'M3 3h7v6h7v8H3z', flip: 'M10 3v14M7 6L3 10l4 4M13 6l4 4-4 4', out: 'M4 17V3h2v14zM6 3a11 11 0 0110 11M13 11.5l3 3 2-3.5'};
   A.quick = quiet => {
     const s = A.sel, o = A.obj(), q = quickEl; q.hidden = !o; stage.classList.toggle('sel', !!o); if (!o) { shown = ''; return above(); }
@@ -2815,12 +3274,13 @@ const App = (() => {
     $('dok').onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(data); } catch { $('cp').select(); ok = document.execCommand('copy'); } $('dok').textContent = ok ? 'Copié' : 'Sélectionné : Ctrl+C'; };
   }
   const slug = (n = A.st.name) => IMP.norm(n).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'projet';
-  function pick(accept, fn) { const f = $('file'); f.value = ''; f.accept = accept; f.onchange = () => f.files[0] && fn(f.files[0]); f.click(); }
+  const pick = A.pick = (accept, fn, camera) => { const f = $('file'); f.value = ''; f.accept = accept; camera ? f.setAttribute('capture', 'environment') : f.removeAttribute('capture'); f.onchange = () => f.files[0] && fn(f.files[0]); f.click(); };
   function readText(b) {                                         // UTF-8, UTF-16 (« Texte Unicode » d'Excel) ou Windows
     const u = new Uint8Array(b), z = u.slice(0, 200).reduce((n, x, i) => n + (!x ? (i % 2 ? 1 : -1) : 0), 0); if (u[0] === 255 && u[1] === 254 || z > 20) return new TextDecoder('utf-16le').decode(b); if (u[0] === 254 && u[1] === 255 || z < -20) return new TextDecoder('utf-16be').decode(b);
     try { return new TextDecoder('utf-8', {fatal: true}).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
   }
   async function importFile(f) {
+    if (Scan.isPlan(f)) return Scan.take(f);
     try {
       const b = await f.arrayBuffer(), u = new Uint8Array(b, 0, Math.min(4, b.byteLength)); if (u[0] === 0x50 && u[1] === 0x4b && !/\.ods$/i.test(f.name)) return UI.importer(f.name, await XLSX.parse(b));
       if (u[0] === 0xd0 && u[1] === 0xcf || /\.(xls|ods|pdf|numbers|docx?|png|jpe?g|webp|gif)$/i.test(f.name)) return A.toast('Format non lu. Dans Excel : Fichier, Enregistrer sous, puis Classeur Excel (.xlsx) ou CSV.');
@@ -2839,22 +3299,23 @@ const App = (() => {
   /* Supprime et renvoie de quoi revenir en arrière */
   A.dropProject = id => { flush(); const k = KEY + id, text = LS.get(k), cur = id === A.st.id; LS.del(k); if (cur) { raw = null; A.openNext(); } const st = A.st, empty = cur && !st.rooms.length && !st.items.length ? st.id : null; return () => { LS.set(k, text); if (!cur) return; A.openProject(id); const e = empty && load(empty); if (e && !e.rooms.length && !e.items.length && e.name === 'Nouveau projet') LS.del(KEY + empty); }; };
   A.savedText = () => savedAt ? `Enregistré à ${new Date(savedAt).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'})} sur cet appareil` : 'Non enregistré : exportez le projet';
-  A.exportProject = p => saveFile(`${p.bad ? 'projet-illisible' : slug(p.name)}.json`, p.text, 'application/json');
-  A.backup = () => { const L = A.projects().filter(p => p.st); return saveFile(`sauvegarde-atelier-${new Date().toLocaleDateString('sv')}.json`, JSON.stringify({type: 'atelier-sauvegarde', v: 1, date: today(), projets: L.map(p => parse(p.text)), biblio: A.lib}), 'application/json'); };
+  A.exportProject = async p => saveFile(`${p.bad ? 'projet-illisible' : slug(p.name)}.json`, p.bad ? p.text : JSON.stringify(await pack(parse(p.text))), 'application/json');
+  A.backup = async () => { const L = A.projects().filter(p => p.st), all = []; for (const p of L) all.push(await pack(parse(p.text))); return saveFile(`sauvegarde-atelier-${new Date().toLocaleDateString('sv')}.json`, JSON.stringify({type: 'atelier-sauvegarde', v: 1, date: today(), projets: all, biblio: A.lib}), 'application/json'); };
   async function openFile(f) {
-    let o = null; try { if (f.size < 6e7) o = JSON.parse(await f.text()); } catch {}
+    if (Scan.isPlan(f)) return Scan.take(f);
+    let o = null; try { if (f.size < 1.5e8) o = JSON.parse(await f.text()); } catch {}
     if (o && Array.isArray(o.projets)) return restore(o);
     const s = M.sane(o); if (!s || o.rooms.length + o.items.length && !s.rooms.length && !s.items.length) return A.toast('Ce fichier n’est pas un projet valide.');
-    if (LS.get(KEY + s.id) != null) { s.id = M.uid(); if (A.projects().some(p => p.name === s.name)) s.name += ' (importé)'; }
+    await unpack(o, s); if (LS.get(KEY + s.id) != null) { s.id = M.uid(); if (A.projects().some(p => p.name === s.name)) s.name += ' (importé)'; }
     const lost = o.rooms.length - s.rooms.length + o.items.length - s.items.length; UI.close(); if (A.open(s)) A.toast(lost ? `Projet ouvert. ${lost} élément(s) illisible(s) ont été ignorés.` : `« ${s.name} » ouvert`);
   }
-  function restore(o) {
+  async function restore(o) {
     let add = 0, had = 0, bad = 0, full = 0;
-    for (const q of o.projets.slice(0, 2000)) { const s = M.sane(q); if (!s || !sound(s)) { bad++; continue; } const old = LS.get(KEY + s.id); if (old != null) { const p = M.sane(parse(old)); if (p && JSON.stringify(p) === JSON.stringify(s)) { had++; continue; } s.id = M.uid(); s.name += ' (sauvegarde)'; } put(s, Number.isFinite(q.at) ? q.at : Date.now()) ? add++ : full++; }
+    for (const q of o.projets.slice(0, 2000)) { const s = M.sane(q); if (!s || !sound(s)) { bad++; continue; } await unpack(q, s); const old = LS.get(KEY + s.id); if (old != null) { const p = M.sane(parse(old)); if (p && JSON.stringify(p) === JSON.stringify(s)) { had++; continue; } s.id = M.uid(); s.name += ' (sauvegarde)'; } put(s, Number.isFinite(q.at) ? q.at : Date.now()) ? add++ : full++; }
     const has = new Set(A.lib.map(p => p.id)), L = (Array.isArray(o.biblio) ? o.biblio : []).map(p => p?.use ? M.saneFinish(p, p.id) : M.saneProduct(p)).filter(p => p?.id && !has.has(p.id)); if (L.length) A.addLib(L);
     UI.projects(); UI.note([`${add} projet(s) restauré(s)`, had && `${had} déjà à jour`, L.length && `${L.length} produit(s) de bibliothèque ajouté(s)`, bad && `${bad} illisible(s)`, full && `${full} non enregistré(s), stockage plein`].filter(Boolean).join(', ') + '.');
   }
-  const openPicker = () => pick('.json,application/json', openFile); A.openPicker = openPicker;
+  const openPicker = () => pick('.json,application/json,image/*,application/pdf', openFile); A.openPicker = openPicker;
   function menu() {
     const m = $('menu'); if (!m.hidden) return A.closeMenus(true); flush(); const L = A.projects().filter(p => p.st), B = (a, t) => `<button role="menuitem" data-act="${a}">${t}</button>`;
     m.innerHTML = `<p class="pjs">${A.savedText()}</p>${B('info', 'Réglages du projet')}${B('new', 'Nouveau projet')}${B('copy', 'Dupliquer ce projet')}${B('export', 'Exporter ce projet (fichier)')}${B('load', 'Ouvrir un fichier')}${B('rm', 'Supprimer ce projet')}<hr>` + L.slice(0, 5).map(p => `<button role="menuitem" data-proj="${esc(p.id)}"${p.id === A.st.id ? ' aria-current="true"' : ''}>${p.id === A.st.id ? '<b>' : ''}${esc(p.name)}${p.id === A.st.id ? '</b>' : ''}</button>`).join('') + B('projects', `Tous mes projets (${L.length}) et sauvegarde…`);
@@ -2898,7 +3359,7 @@ const App = (() => {
     csv: () => saveFile(`achats-${slug()}.csv`, UI.shopping(), 'text/csv'),
     quote: () => UI.quoteDialog(), projects: () => UI.projects(),
     reprice() { const m = new Map(A.lib.map(p => [p.id, p])); for (const i of UI.stale()) { const {p, date, pack, pn} = m.get(i.p.id); Object.assign(i.p, {p, date}, i.p.use ? {pack, pn} : {}); } A.commit(); A.toast('Prix mis à jour'); },
-    new: UI.templates, copy() { const s = A.copyProject(A.st.id); if (A.open(s)) A.toast(`« ${s.name} » créé et ouvert`); }, export: () => saveFile(`${slug()}.json`, JSON.stringify(A.st), 'application/json'),
+    new: UI.templates, copy() { const s = A.copyProject(A.st.id); if (A.open(s)) A.toast(`« ${s.name} » créé et ouvert`); }, export: async () => saveFile(`${slug()}.json`, JSON.stringify(await pack(A.st)), 'application/json'), ...Scan.act, ...Feeds.act,
     load: openPicker,
     rm() { const n = A.st.name; UI.ask('Supprimer le projet ?', `« ${n} » sera effacé de ce navigateur.`, 'Supprimer', () => { const back = A.dropProject(A.st.id); A.toast(`« ${n} » supprimé`, {undo: back}); }); },
   };
@@ -2911,7 +3372,7 @@ const App = (() => {
     if (D.room || D.item || D.op) { A.sheet(null); return D.room ? A.select('room', D.room) : D.op ? A.select('opening', D.op) : A.select('item', D.item); }
     if (D.swap) return A.swap(A.obj(), UI.all().find(p => p.id === D.swap)) === false ? undefined : A.commit();
     if (D.delsup != null) return UI.ask('Retirer ce catalogue ?', `Les produits « ${D.delsup} » quittent la bibliothèque. Ceux déjà placés dans vos projets restent.`, 'Retirer', () => {
-      const s = D.delsup, out = A.lib.filter(p => p.s === s); A.editLib(L => L.filter(p => p.s !== s));
+      const s = D.delsup, out = A.lib.filter(p => p.s === s); Feeds.stop(s); A.editLib(L => L.filter(p => p.s !== s));
       A.toast(`Catalogue « ${s} » retiré`, {undo: () => A.addLib(out)}); });
     if (D.proj) { A.closeMenus(); return A.openProject(D.proj); }
   });
@@ -2922,7 +3383,7 @@ const App = (() => {
     else for (const i of [...A.st.items, ...A.st.openings]) if (l.ids.includes(i.id)) v == null ? delete i[k] : i[k] = v;
   }
   document.addEventListener('change', e => {
-    const f = e.target, id = f.id, o = A.obj(), S = A.st.set, v = f.value; if (f.closest('dialog') || ['q', 'fcat', 'fsup', 'file'].includes(id)) return;
+    const f = e.target, id = f.id, o = A.obj(), S = A.st.set, v = f.value; if (f.closest('dialog') || ['q', 'fcat', 'fsup', 'file', 'bgo'].includes(id)) return;
     const n = parseFloat(v), pos0 = Math.max(0, n || 0), pc = M.clamp(n || 0, 0, 100), size = Number.isFinite(n) && n >= 1 && n <= 2000; let m;
     const cash = M.clamp(n || 0, 0, 1e7);
     if (f.dataset.line) { if (v === '' && f.validity.badInput || n < 0) return draw(); setLine(f.dataset.line, f.dataset.f === 'lab' ? 'lab' : 'price', v === '' ? null : cash); return A.commit(); }
@@ -2966,8 +3427,8 @@ const App = (() => {
     A.st = s || M.template('t2'); compute(); hist = [JSON.stringify(A.st)]; UI.filters(); setTab(['plan', 'v3d', 'budget', 'four'].includes(LS.get('atelier.tab')) ? LS.get('atelier.tab') : 'v3d'); UI.cards(); Plan.fit(); save();
     new ResizeObserver(() => { if (tab === 'plan') Plan.render(); }).observe($('stage'));
     if (broken) A.toast('Le dernier projet est abîmé et n’a pas pu être ouvert. Il reste récupérable dans « Tous mes projets ».'); downloads();
-    await readLib();
-    if (!s && !broken) UI.welcome();
+    await readLib(); A.images.sweep();
+    if (!s && !broken) UI.welcome(); Feeds.check();
   };
   return A;
 })();
