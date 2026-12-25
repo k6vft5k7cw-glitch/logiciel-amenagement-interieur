@@ -231,6 +231,7 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
 .acts.wrap{flex-wrap:wrap}.acts .sp{flex:1}.pg{display:flex;align-items:center;gap:8px;margin:0}.pg select{width:auto}
 @media(max-width:900px),(max-height:500px){#bgp{top:auto;bottom:12px;left:12px;right:12px;width:auto;max-width:460px;grid-template-columns:1fr 1fr;gap:6px 8px}#bgp>*{grid-column:1/-1}#bgp>.btn{grid-column:auto;font-size:14px;padding:0 8px}#stage:has(#bgp:not([hidden])) .zoom,#stage:has(#bgp:not([hidden])) #hint,#stage:has(#bgp:not([hidden])) #warn{display:none}#stage:has(#quick:not([hidden])) #bgp{display:none}}
 @media(max-width:600px){.acts .sp{display:none}}
+.board .got{stroke:#12824c;stroke-linecap:round}.board circle.got{fill:#12824c;stroke:none}
 </style>
 </head>
 <body>
@@ -1620,7 +1621,7 @@ function ink(g, w, h) {
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { hist.fill(0); let n = 0; for (let y = Y * B; y < Math.min(h, (Y + 1) * B); y++) for (let x = X * B; x < Math.min(w, (X + 1) * B); x++) { hist[g[y * w + x]]++; n++; } let v = 255, s = 0; while (v > 0 && (s += hist[v]) < n * .1) v--; M[Y * W + X] = v; }
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { let v = 0; for (let y = Math.max(0, Y - 3); y <= Math.min(H - 1, Y + 3); y++) for (let x = Math.max(0, X - 3); x <= Math.min(W - 1, X + 3); x++) v = Math.max(v, M[y * W + x]); N[Y * W + X] = Math.max(40, v); }
   const r = new Uint8Array(w * h); hist.fill(0);
-  for (let y = 0, i = 0; y < h; y++) { const fy = Math.min(H - 1.001, Math.max(0, (y + .5) / B - .5)), Y = fy | 0, b = fy - Y, Y1 = Math.min(H - 1, Y + 1); for (let x = 0; x < w; x++, i++) { const fx = Math.min(W - 1.001, Math.max(0, (x + .5) / B - .5)), X = fx | 0, a = fx - X, X1 = Math.min(W - 1, X + 1), p = (N[Y * W + X] * (1 - a) + N[Y * W + X1] * a) * (1 - b) + (N[Y1 * W + X] * (1 - a) + N[Y1 * W + X1] * a) * b; hist[r[i] = Math.min(255, g[i] / p * 255)]++; } }
+  for (let y = 0, i = 0; y < h; y++) { const fy = Math.min(H - 1.001, Math.max(0, (y + .5) / B - .5)), Y = fy | 0, b = fy - Y, Y1 = Math.min(H - 1, Y + 1); for (let x = 0; x < w; x++, i++) { const fx = Math.min(W - 1.001, Math.max(0, (x + .5) / B - .5)), X = fx | 0, a = fx - X, X1 = Math.min(W - 1, X + 1), p = (N[Y * W + X] * (1 - a) + N[Y * W + X1] * a) * (1 - b) + (N[Y1 * W + X] * (1 - a) + N[Y1 * W + X1] * a) * b; hist[r[i] = Math.min(255, g[i] / p * 255) | 0]++; } }
   let sum = 0, n = w * h, sb = 0, nb = 0, best = 0, t = 128; for (let i = 0; i < 256; i++) sum += i * hist[i];                 // seuil d'Otsu
   for (let i = 0; i < 256; i++) { nb += hist[i]; if (!nb || nb === n) continue; sb += i * hist[i]; const d = sb / nb - (sum - sb) / (n - nb), v = nb * (n - nb) * d * d; if (v > best) { best = v; t = i; } }
   t = Math.min(185, Math.max(105, t)); for (let i = 0; i < n; i++) r[i] = r[i] <= t ? 1 : 0; return r;
@@ -1784,6 +1785,149 @@ function outline(z, cm) {
 }
 const api = {homography, quadOk, ratio, warpSize, warp, ink, read, rooms, roomAt, dilate, regions, border, simplify, outline};
 if (typeof module !== 'undefined') module.exports = api; else root.TRACE = api;
+})(this);
+</script><script>/* Lecture des textes d'un plan : cotes, surfaces et noms de pièces, puis échelle déduite des cotes. Calculs purs ; la reconnaissance des lettres est fournie de l'extérieur. */
+(function (root) {
+const T = typeof module !== 'undefined' ? require('./trace.js') : root.TRACE;
+const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const med = L => L.slice().sort((a, b) => a - b)[L.length >> 1];
+
+/* ---------- où sont les textes ---------- */
+/* Groupes de caractères : {x, y, w, h, v} ; v = 1 pour un texte écrit de bas en haut */
+function words(ink, w, h) {
+  const {id, L} = T.regions(ink, w, h), top = Math.max(16, Math.max(w, h) / 22), C = [];
+  L.forEach((r, i) => { if (!r) return; const a = r.X - r.x + 1, b = r.Y - r.y + 1; if (Math.max(a, b) < 6 && Math.max(a, b) > 1 || Math.max(a, b) >= 6 && Math.max(a, b) <= top && r.n > 5) C.push({x: r.x, y: r.y, X: r.X + 1, Y: r.Y + 1, w: a, h: b, n: r.n, id: i, big: Math.max(a, b) >= 6}); });
+  /* un sens : 0 à l'horizontale, 1 en tournant les axes */
+  const flow = v => {
+    const A = C.filter(c => c.big).map(c => v ? {a: c.y, A: c.Y, b: c.x, B: c.X, c} : {a: c.x, A: c.X, b: c.y, B: c.Y, c}).filter(q => { const t = q.B - q.b, l = q.A - q.a; return t >= 8 && l <= t * 1.7; }).sort((p, q) => p.a - q.a), up = A.map((_, i) => i), root = i => up[i] === i ? i : up[i] = root(up[i]);
+    for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const p = A[i], q = A[j], t = Math.max(p.B - p.b, q.B - q.b); if (q.a - p.A > t * 1.1) { if (q.a - p.a > top * 3) break; continue; } const o = Math.min(p.B, q.B) - Math.max(p.b, q.b); if (o > .6 * Math.min(p.B - p.b, q.B - q.b) && Math.min(p.B - p.b, q.B - q.b) > .5 * t) up[root(j)] = root(i); }
+    const G = new Map(); A.forEach((q, i) => { const k = root(i); (G.get(k) || G.set(k, []).get(k)).push(q); }); return [...G.values()].map(g => ({g, v}));
+  };
+  /* chaque caractère va au plus long de ses deux groupes */
+  const all = [...flow(0), ...flow(1)].filter(o => o.g.length > 1).sort((a, b) => b.g.length - a.g.length || a.v - b.v), used = new Set(), out = [];
+  for (const {g, v} of all) {
+    const f = g.filter(q => !used.has(q.c)); if (f.length < 2 || f.length < g.length * .6) continue; f.forEach(q => used.add(q.c)); const t = med(f.map(q => q.B - q.b)), a = Math.min(...f.map(q => q.a)), A = Math.max(...f.map(q => q.A)), b = Math.min(...f.map(q => q.b)), B = Math.max(...f.map(q => q.B)); if (B - b > t * 2.2) continue;
+    /* virgules et points au pied des chiffres, accents, exposants */
+    const ids = new Set(f.map(q => q.c.id)); for (const c of C) { const [p, P, q, Q] = v ? [c.y, c.Y, c.x, c.X] : [c.x, c.X, c.y, c.Y]; if (p >= a - t * .3 && P <= A + t * .9 && q >= b - t * .35 && Q <= B + t * .45) ids.add(c.id); }
+    out.push({x: v ? b : a, y: v ? a : b, w: v ? B - b : A - a, h: v ? A - a : B - b, v, t, n: f.length, ids});
+  }
+  return {list: out, id};
+}
+/* Image d'un groupe seul, à l'horizontale, chiffres hauts de 36 points : {g, w, h} */
+function crop(gray, w, h, id, z, turn = -1) {
+  const m = Math.round(z.t * .45), x0 = z.x - m, y0 = z.y - m, W = z.w + 2 * m + (z.v ? 0 : Math.round(z.t * .6)), H = z.h + 2 * m + (z.v ? Math.round(z.t * .6) : 0), Y0 = z.v ? y0 - Math.round(z.t * .6) : y0, src = new Uint8Array(W * H).fill(255), near = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const X = x + x0, Y = y + Y0; if (X >= 0 && Y >= 0 && X < w && Y < h && z.ids.has(id[Y * w + X])) near[y * W + x] = 1; }
+  const wide = T.dilate(near, W, H, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (wide[y * W + x]) { const X = x + x0, Y = y + Y0; if (X >= 0 && Y >= 0 && X < w && Y < h) src[y * W + x] = gray[Y * w + X]; }
+  const box = []; for (let y = Math.max(0, z.y - 2); y < Math.min(h, z.y + z.h + 2); y += 2) for (let x = Math.max(0, z.x - 2); x < Math.min(w, z.x + z.w + 2); x += 2) box.push(gray[y * w + x]); box.sort((a, b) => a - b);
+  const paper = Math.max(40, box[box.length * .7 | 0] * .94);      // papier ombré ramené au blanc
+  for (let i = 0; i < src.length; i++) src[i] = Math.min(255, src[i] / paper * 255);
+  const [rw, rh] = z.v ? [H, W] : [W, H], k = Math.min(6, 36 / z.t), ow = Math.max(1, Math.round(rw * k)), oh = Math.max(1, Math.round(rh * k)), g = new Uint8Array(ow * oh);
+  const at = (x, y) => z.v ? turn < 0 ? src[(H - 1 - x) * W + y] : src[x * W + (W - 1 - y)] : src[y * W + x];
+  for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) { const u = Math.min(rw - 1.001, Math.max(0, (x + .5) / k - .5)), v = Math.min(rh - 1.001, Math.max(0, (y + .5) / k - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, i1 = Math.min(rw - 1, i + 1), j1 = Math.min(rh - 1, j + 1); g[y * ow + x] = (at(i, j) * (1 - a) + at(i1, j) * a) * (1 - b) + (at(i, j1) * (1 - a) + at(i1, j1) * a) * b; }
+  return {g, w: ow, h: oh};
+}
+
+/* ---------- ce qu'ils disent ---------- */
+/* « 5,20 », « 5.20 m », « 5m20 », « 520 », « 5200 » → longueurs possibles en cm ; « 21,84 m² » → surface ; « 5,00 x 4,48 » → deux longueurs */
+function parse(s) {
+  const t = norm(s).replace(/[|!\[\]{}'’`"“”‘]/g, ' ').replace(/(\d)\s*[,.;:]\s*(\d)/g, '$1.$2').replace(/(\d)\s*°/g, '$1').replace(/²/g, '2').replace(/\s+/g, ' ').trim(), num = x => { const v = +x; return x.includes('.') ? v * 100 : NaN; };
+  let m = t.match(/(\d{1,3}(?:\.\d{1,2})?)\s*m\s*[2z?*](?!\d)/); if (m) return {area: +m[1]};
+  m = t.match(/(\d{1,2}\.\d{1,2})\s*m?\s*[x×*]\s*(\d{1,2}\.\d{1,2})/); if (m) return {pair: [num(m[1]), num(m[2])]};
+  m = t.match(/^\D{0,2}(\d{1,2})\s*m\s*(\d{2})\D{0,2}$/); if (m) return {len: [+m[1] * 100 + +m[2]]};
+  m = t.match(/^\D{0,2}(\d{1,2}\.\d{1,3})\s*(m|cm)?\D{0,2}$/); if (m) return {len: [m[2] === 'cm' ? +m[1] : num(m[1])]};
+  m = t.match(/^\D{0,1}(\d{2,5})\s*(mm|cm|m)?\D{0,1}$/); if (m) { const v = +m[1]; return {len: m[2] === 'mm' ? [v / 10] : m[2] === 'cm' ? [v] : v >= 2500 ? [v / 10, v] : v >= 100 ? [v, v / 10] : [v]}; }
+  return null;
+}
+const NAMES = [['Salle de bain', /salle de? ?bain|\bsdb\b|s\.? ?d\.? ?b\b|salle d.?eau|\bsde\b|\bbains?\b|bathroom|shower/], ['WC', /^\W*w\.? ?c\W*$|toilet|\bwc\b/], ['Cuisine', /cuisine|kitchen|\bcuis\b/], ['Chambre', /chamb|bedroom|\bch\.? ?\d|suite/], ['Bureau', /bureau|\bstudy|office/], ['Entrée', /entree|\ben ?t?r? ?e?e\b|\bhall\b|degagement|couloir|\bdgt\b|palier|entry/], ['Dressing', /dress|penderie|wardrobe/], ['Séjour', /sejour|salon|living|salle a manger|piece de vie|piece a vivre|dining/]];
+const ACC = {sejour: 'Séjour', entree: 'Entrée', degagement: 'Dégagement', cellier: 'Cellier', garage: 'Garage', buanderie: 'Buanderie', placard: 'Placard', rangement: 'Rangement', terrasse: 'Terrasse', balcon: 'Balcon', veranda: 'Véranda'};
+/* « CHAMBRE 1 » → {type: 'Chambre', name: 'Chambre 1'} */
+function name(s) {
+  const t = norm(s).replace(/[^a-z0-9 .'’/-]/g, ' ').replace(/\s+/g, ' ').trim(); if (!/[a-z]{2}|^w\.? ?c/.test(t)) return null; if (/sejour|salon|living|piece (de|a) vi/.test(t) && /cuis|kitchen/.test(t)) return {type: 'Séjour', name: 'Séjour cuisine'}; const hit = NAMES.find(n => n[1].test(t)), a = Object.keys(ACC).find(k => t.includes(k)); if (!hit && !a) return null;
+  const d = t.match(/\b(\d)\b/), type = hit ? hit[0] : 'Autre'; let n = a && (!hit || type !== 'Séjour' || a === 'sejour') ? ACC[a] : type; if (type === 'Séjour' && /salon/.test(t) && a !== 'sejour') n = 'Salon'; if (type === 'Salle de bain' && /eau|sde|shower/.test(t)) n = 'Salle d’eau'; return {type, name: n + (d ? ' ' + d[1] : '')};
+}
+
+/* ---------- échelle ---------- */
+/* Segments droits (lignes de cotes, murs) : [{v, c, a, b}] position c, de a à b */
+function lines(ink, w, h, min) {
+  const out = [];
+  for (const v of [0, 1]) {
+    const [N, L, dn, dl] = v ? [w, h, 1, w] : [h, w, w, 1]; let open = [];
+    for (let c = 0; c < N; c++) { const next = []; for (let i = 0; i < L;) { if (!ink[c * dn + i * dl]) { i++; continue; } let j = i, gap = 0, e = i; while (j < L && gap <= 2) { if (ink[c * dn + j * dl]) { e = j; gap = 0; } else gap++; j++; } if (e - i >= min) { const o = open.find(o => Math.min(o.e, e) - Math.max(o.i, i) > .5 * Math.min(o.e - o.i, e - i)); if (o) { o.C = c; o.e = Math.max(o.e, e); o.i = Math.min(o.i, i); next.push(o); } else { const q = {v, c, C: c, i, e}; out.push(q); next.push(q); } } i = j; } open = next; }
+  }
+  return out.map(o => ({v: o.v, c: (o.c + o.C) / 2, t: o.C - o.c + 1, a: o.i, b: o.e + 1}));
+}
+/* Repères le long d'une ligne de cote : bouts, traits qui la croisent, obliques et flèches */
+function marks(ink, w, h, l, t) {
+  const at = (p, q) => { const x = l.v ? q : p, y = l.v ? p : q; return x >= 0 && y >= 0 && x < w && y < h && ink[y * w + x]; }, r = Math.max(3, Math.round(t * .35)), half = Math.ceil(l.t / 2) + 1, P = [];
+  let on = 0; for (let p = l.a - 2; p <= l.b + 2; p++) { let up = 0, dn = 0; for (let k = half; k <= half + r; k++) { for (const s of [0, -1, 1]) { if (at(p + s * (k > half + 1 ? 1 : 0), Math.round(l.c) - k)) { up++; break; } } for (const s of [0, -1, 1]) if (at(p + s * (k > half + 1 ? 1 : 0), Math.round(l.c) + k)) { dn++; break; } } const hit = up + dn >= r && up > 1 && dn > 1; if (hit) { if (!on) P.push([p, p]); else P.at(-1)[1] = p; } on = hit; }
+  const M = P.filter(q => q[1] - q[0] < t * 1.5).map(q => (q[0] + q[1]) / 2); for (const e of [l.a, l.b]) if (!M.some(m => Math.abs(m - e) < t * .8)) M.push(e); return M.sort((a, b) => a - b);
+}
+/* Cotes lues + lignes → {kx, ky, n, used : [{v, a, b, c, cm}]} ou null. La bonne échelle est celle sur laquelle le plus de cotes s'accordent. */
+function scale(ink, w, h, texts, rooms = []) {
+  const nums = texts.filter(z => z.p?.len), L = lines(ink, w, h, Math.max(24, Math.min(w, h) / 40)), cand = [];
+  nums.forEach((z, i) => {
+    const mid = z.v ? z.y + z.h / 2 : z.x + z.w / 2, c0 = z.v ? z.x : z.y, c1 = z.v ? z.x + z.w : z.y + z.h;
+    for (const l of L) { if (l.v !== z.v || mid < l.a - z.t || mid > l.b + z.t) continue; const off = l.c < c0 ? c0 - l.c : l.c > c1 ? l.c - c1 : 0; if (off > z.t * 2.2) continue;
+      const M = marks(ink, w, h, l, z.t); let lo = null, hi = null; for (let a = 0; a < M.length; a++) for (let b = a + 1; b < M.length; b++) { const A = M[a], B = M[b], len = B - A; if (len < z.t * 1.2 || A > mid || B < mid) continue; const skew = Math.abs((A + B) / 2 - mid) / len; if (skew > .3) continue; for (const [j, cm] of z.p.len.entries()) if (cm >= 20 && cm <= 5000) cand.push({i, v: z.v, a: A, b: B, c: l.c, cm, k: cm / len, q: (1 - skew) * (off > z.t * 1.3 ? .6 : 1) * (j ? .6 : 1)}); } }
+    /* ligne coupée par le nombre : les deux moitiés se rejoignent */
+    const S = L.filter(l => l.v === z.v && l.c > c0 - 2 && l.c < c1 + 2), left = S.filter(l => l.b <= (z.v ? z.y : z.x) + z.t && (z.v ? z.y : z.x) - l.b < z.t * 1.5), right = S.filter(l => l.a >= (z.v ? z.y + z.h : z.x + z.w) - z.t && l.a - (z.v ? z.y + z.h : z.x + z.w) < z.t * 1.5);
+    for (const p of left) for (const q of right) if (Math.abs(p.c - q.c) <= 3) { const A = marks(ink, w, h, p, z.t).filter(m => m < mid).slice(-3), B = marks(ink, w, h, q, z.t).filter(m => m > mid).slice(0, 3); for (const a of A) for (const b of B) { const skew = Math.abs((a + b) / 2 - mid) / (b - a); if (skew < .2) for (const cm of z.p.len) cand.push({i, v: z.v, a, b, c: p.c, cm, k: cm / (b - a), q: 1 - skew}); } }
+  });
+  const vote = (f, tol) => { let best = null; for (const s of f) { const by = new Map(); for (const c of f) { const d = Math.abs(Math.log(c.k / s.k)); if (d < tol) { const q = c.q * (1 - d / tol / 2); if (!(by.get(c.i)?.s >= q)) by.set(c.i, {s: q, c}); } } const sum = [...by.values()].reduce((t, x) => t + x.s, 0); if (!best || sum > best.sum) best = {sum, set: [...by.values()].map(x => x.c)}; } return best; };
+  const fit = S => { let a = 0, b = 0; for (const c of S) { a += c.cm * (c.b - c.a); b += (c.b - c.a) ** 2; } return a / b; }, all = vote(cand, .06), zone = surfaces(texts, rooms);
+  if (!all || all.set.length < 2) return zone;
+  const k = fit(all.set), near = cand.filter(c => Math.abs(Math.log(c.k / k)) < .12), S = v => { const f = near.filter(c => c.v === v), wide = vote(f, .025)?.set || [], fine = vote(f, .008)?.set || []; return fine.length >= Math.max(2, wide.length * .5) ? fine : wide; };
+  let X = S(0), Y = S(1); const same = vote(near, .008).set; if (same.length >= 3 && same.length >= (X.length + Y.length) * .6) { X = same.filter(c => !c.v); Y = same.filter(c => c.v); }
+  let kx = X.length ? fit(X) : fit(Y), ky = Y.length ? fit(Y) : kx; if (Math.abs(Math.log(kx / ky)) > .06 && Math.min(X.length, Y.length) < 2) kx = ky = k;
+  const used = [...X, ...Y]; if (used.length < 2 || used.length < 3 && nums.length > 6) return zone; return {kx, ky, n: used.length, total: nums.length, used, dims: [...(vote(near, .05)?.set || []), ...used], by: 'cotes'};
+}
+/* À défaut : surfaces écrites dans des pièces déjà cernées. rooms : [{pts, px2}] en pixels */
+function surfaces(texts, rooms) {
+  const R = []; for (const r of rooms) { const z = texts.filter(z => (z.p?.area > 1 || z.p?.pair) && r.has(z.x + z.w / 2, z.y + z.h / 2)); if (z.length === 1) R.push(Math.sqrt((z[0].p.area ? z[0].p.area * 1e4 : z[0].p.pair[0] * z[0].p.pair[1]) / r.px2)); } if (R.length < 2) return null; const k = med(R), ok = R.filter(v => Math.abs(v / k - 1) < .06); return ok.length >= 2 && ok.length >= R.length / 2 ? {kx: k, ky: k, n: ok.length, total: R.length, used: [], by: 'surfaces'} : null;
+}
+/* Image agrandie : les petites écritures se découpent mal en dessous d'une quinzaine de points */
+function grow(g, w, h, k) {
+  const W = Math.round(w * k), H = Math.round(h * k), o = new Uint8Array(W * H);
+  for (let y = 0, i = 0; y < H; y++) { const v = Math.min(h - 1.001, Math.max(0, (y + .5) / k - .5)), Y = v | 0, b = v - Y; for (let x = 0; x < W; x++, i++) { const u = Math.min(w - 1.001, Math.max(0, (x + .5) / k - .5)), X = u | 0, a = u - X, j = Y * w + X; o[i] = (g[j] * (1 - a) + g[j + 1] * a) * (1 - b) + (g[j + w] * (1 - a) + g[j + w + 1] * a) * b; } }
+  return {g: o, w: W, h: H};
+}
+/* Tous les textes du plan. ocr({g, w, h}) → [texte, confiance 0-100]. Positions rendues dans l'image d'origine. */
+function* texts(gray, w, h, ocr, max = 600) {
+  const k = Math.min(2.5, Math.max(1, 2800 / Math.max(w, h))), G = k > 1.05 ? grow(gray, w, h, k) : {g: gray, w, h}, q = k > 1.05 ? k : 1, {list, id} = words(T.ink(G.g, G.w, G.h), G.w, G.h), out = [];
+  for (const [i, z] of list.slice(0, max).entries()) {
+    let [s, c] = ocr(crop(G.g, G.w, G.h, id, z)), p = parse(s), n = name(s);
+    if (z.v && !p && !n && c < 85) { const r = ocr(crop(G.g, G.w, G.h, id, z, 1)); if (parse(r[0]) || name(r[0])) { [s, c] = r; p = parse(s); n = name(s); } }
+    out.push({x: z.x / q, y: z.y / q, w: z.w / q, h: z.h / q, t: z.t / q, v: z.v, s, c, p: c < 25 ? null : p, name: c < 20 ? null : n}); yield {done: i + 1, of: list.length};
+  }
+  return out;
+}
+/* Rectangles à effacer avant de chercher les murs : textes et lignes de cotes, sans toucher aux traits qui les croisent */
+function wipe(ink, w, h, texts, dims = []) {
+  const T = texts.filter(z => z.p && z.c > 40 || z.name || z.c > 85 && /[a-z]{3}/i.test(z.s)).map(z => [z.x - 2, z.y - 2, z.w + 4 + (z.v ? 0 : z.t * .7), z.h + 4].map(Math.round)), D = [], seen = new Set();
+  for (const d of dims) {
+    const c = Math.round(d.c), key = [d.v, c >> 1, Math.round(d.a / 4), Math.round(d.b / 4)].join(); if (seen.has(key)) continue; seen.add(key); const at = (p, q) => { const x = d.v ? q : p, y = d.v ? p : q; return x >= 0 && y >= 0 && x < w && y < h && ink[y * w + x]; }, run = []; let q = c;      // q suit la ligne si elle penche un peu
+    const walk = (from, to, s) => { q = c; for (let p = from; s > 0 ? p <= to : p >= to; p += s) { const g = [0, -1, 1, -2, 2].find(g => at(p, q + g)); if (g == null) { run.push([p, q, q]); continue; } let lo = q + g, hi = lo; while (at(p, lo - 1) && q - lo < 40) lo--; while (at(p, hi + 1) && hi - q < 40) hi++; run.push([p, lo, hi]); if (hi - lo < 5 && Math.abs((lo + hi) / 2 - c) < Math.max(4, (d.b - d.a) / 60)) q = Math.round((lo + hi) / 2); } }, mid = Math.round((d.a + d.b) / 2); walk(mid, Math.floor(d.a), -1); run.reverse(); walk(mid + 1, d.b, 1);
+    const S = run.map(r => r[2] - r[1] + 1), t = med(S); if (t > Math.max(5, Math.max(w, h) / 350)) continue; let o = null;      // trait épais : c'est un mur
+    for (const [i, [p, lo, hi]] of run.entries()) { if (S[i] > t + 2) { o = null; continue; } if (o && o.lo === lo && o.hi === hi) { o.n++; continue; } D.push(o = {p, lo, hi, n: 1}); o.v = d.v; }
+  }
+  return {T, D: D.map(o => o.v ? [o.lo - 3, o.p, o.hi - o.lo + 7, o.n] : [o.p, o.lo - 3, o.n, o.hi - o.lo + 7])};      // avec le flou de part et d'autre
+}
+/* Accord entre des pièces et les noms écrits : une pièce, un nom */
+const score = (rooms, names, inside) => rooms.reduce((s, P) => { const n = names.filter(p => inside(p, P)).length; return s + (n === 1 ? 1 : n ? -.5 : -.4); }, 0);
+/* Pièces (cm) ajustées aux cotes écrites : deux murs que relie une cote prennent exactement sa longueur */
+function snap(pts, used, tol = 9) {
+  const P = pts.map(p => p.slice()); let n = 0;
+  for (const v of [0, 1]) { const vals = [...new Set(P.map(p => p[v]))], done = new Set(), C = used.filter(c => c.v === v); const H = []; for (const a of vals) for (const b of vals) if (b - a > 40) for (const c of C) { const e = Math.abs(b - a - c.cm), d = Math.abs(a - c.a) + Math.abs(b - c.b); if (e <= tol && Math.abs(a - c.a) <= tol * 1.6 && Math.abs(b - c.b) <= tol * 1.6) H.push([d, a, b, c.cm]); }
+    for (const [, a, b, cm] of H.sort((x, y) => x[0] - y[0])) { if (done.has(a) || done.has(b)) continue; done.add(a).add(b); const A = Math.round((a + b - cm) / 2), B = Math.round((A + cm) * 10) / 10; pts.forEach((p, i) => { if (p[v] === a) P[i][v] = A; if (p[v] === b) P[i][v] = B; }); n++; } }
+  return {pts: P, n};
+}
+/* Nom et type d'une pièce d'après les textes qu'elle contient */
+function label(Z) {
+  const N = Z.filter(z => z.name).sort((a, b) => b.t * (b.c + 50) - a.t * (a.c + 50)).map(z => z.name); if (!N.length) { const L = Z.filter(z => !z.p && !z.v && /[a-zà-ÿ]{2}/i.test(z.s)).sort((a, b) => a.x - b.x), a = L[0], b = L[1]; return L.length === 2 && Math.abs(a.y + a.h - b.y - b.h) < a.t ? name(a.s + ' ' + b.s) : null; }
+  if (N.some(n => n.type === 'Séjour') && N.some(n => n.type === 'Cuisine')) return {type: 'Séjour', name: 'Séjour cuisine'}; return N[0];
+}
+const api = {wipe, score, label, snap, texts, words, crop, parse, name, lines, marks, scale};
+if (typeof module !== 'undefined') module.exports = api; else root.COTES = api;
 })(this);
 </script><script>/* Lecture des classeurs Excel (.xlsx, .xlsm) sans dépendance : archive ZIP puis XML → [{name, rows}], nombres en Number. */
 (function (root) {
@@ -2723,7 +2867,7 @@ const UI = (() => {
   /* Vignette d'un modèle : son plan, dessiné avec les symboles */
   const mini = k => { const st = M.template(k), P = st.rooms.flatMap(r => r.pts); if (!P.length) return '<svg viewBox="0 0 120 80"><path d="M20 16h80v48H20z" stroke-dasharray="6 6"/><path d="M60 30v20M50 40h20"/></svg>'; const x = P.map(q => q[0]), y = P.map(q => q[1]), a = Math.min(...x) - 14, b = Math.min(...y) - 14; return `<svg viewBox="${a} ${b} ${Math.max(...x) - a + 14} ${Math.max(...y) - b + 14}">${st.rooms.map(r => `<path d="M${r.pts.map(q => q.join(' ')).join('L')}Z" class="mw" style="fill:${M.finish(r.floor)?.col || '#ddd'}"/>`).join('')}${st.items.slice().sort((m, n) => m.z + m.h - n.z - n.h).map(i => `<g class="sy" transform="translate(${i.x} ${i.y}) rotate(${i.r})">${SYM(i.p.k, i.w, i.d)}</g>`).join('')}</svg>`; };
   const TPL = [['t2', 'Appartement T2', '5 pièces meublées'], ['studio', 'Studio 25 m²', 'Lit, cuisine, salle d’eau'], ['cuisine', 'Cuisine', 'Équipée, 13 m²'], ['sdb', 'Salle de bain', '6 m²'], ['vide', 'Plan vierge', 'Dessinez vos pièces']];
-  const starter = () => `<button type="button" class="scanb" data-act="scan0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5V6a2 2 0 012-2h2.5M16.5 4H19a2 2 0 012 2v2.5M21 15.5V18a2 2 0 01-2 2h-2.5M7.5 20H5a2 2 0 01-2-2v-2.5M7.5 8h9v8h-9zM12 8v4H7.5"/></svg><span><b>Partir d’une photo ou d’un PDF</b><small>Votre plan existant, à retracer automatiquement</small></span></button><form class="mydim"><h3>Une pièce à mes dimensions</h3><div class="g3"><label>Pièce<select name="t">${CAT.types.filter(t => t !== 'Autre').map(t => opt(t, t, 'Séjour')).join('')}</select></label><label>Longueur (m)<input name="a" inputmode="decimal" value="5" required></label><label>Largeur (m)<input name="b" inputmode="decimal" value="4" required></label></div><label class="chk"><input type="checkbox" name="m" checked>Meubler automatiquement</label><p class="err" role="alert"></p><button class="btn pri">Créer cette pièce</button></form><h3>Ou partir d’un modèle</h3><div class="tpl">${TPL.map(t => `<button type="button" data-tpl="${t[0]}">${mini(t[0])}${t[1]}<small>${t[2]}</small></button>`).join('')}</div>`;
+  const starter = () => `<button type="button" class="scanb" data-act="scan0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5V6a2 2 0 012-2h2.5M16.5 4H19a2 2 0 012 2v2.5M21 15.5V18a2 2 0 01-2 2h-2.5M7.5 20H5a2 2 0 01-2-2v-2.5M7.5 8h9v8h-9zM12 8v4H7.5"/></svg><span><b>Partir d’une photo ou d’un PDF</b><small>Votre plan existant, cotes lues automatiquement</small></span></button><form class="mydim"><h3>Une pièce à mes dimensions</h3><div class="g3"><label>Pièce<select name="t">${CAT.types.filter(t => t !== 'Autre').map(t => opt(t, t, 'Séjour')).join('')}</select></label><label>Longueur (m)<input name="a" inputmode="decimal" value="5" required></label><label>Largeur (m)<input name="b" inputmode="decimal" value="4" required></label></div><label class="chk"><input type="checkbox" name="m" checked>Meubler automatiquement</label><p class="err" role="alert"></p><button class="btn pri">Créer cette pièce</button></form><h3>Ou partir d’un modèle</h3><div class="tpl">${TPL.map(t => `<button type="button" data-tpl="${t[0]}">${mini(t[0])}${t[1]}<small>${t[2]}</small></button>`).join('')}</div>`;
   const toPlan = () => document.querySelector('nav [data-tab=plan]').click();
   function wire(el, done) {
     el.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { done(); $('toast').classList.remove('on'); App.open(M.template(b.dataset.tpl)); if (b.dataset.tpl === 'vide') toPlan(); });
@@ -2875,6 +3019,21 @@ const Scan = (() => {
   /* ---------- lecture du fichier ---------- */
   let pdf; const script = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(Error('lecteur')); }; document.head.append(s); });
   const loadPdf = () => pdf ??= (async () => { if (!window.pdfjsLib) await script('vendor/pdf.min.js'); if (!window.pdfjsWorker) await script('vendor/pdf.worker.min.js'); return window.pdfjsLib; })().catch(e => { pdf = null; throw e; });
+  /* Lecture des lettres et des chiffres, sur l'appareil : chargée au premier plan importé */
+  let eye; const loadEye = () => eye ??= (async () => {
+    if (!window.OCR_FRA) await script('vendor/ocr-fra.js'); if (!window.TesseractCore) await script('vendor/ocr.js'); const T = await window.TesseractCore({print() {}, printErr() {}}); T.FS.writeFile('/fra.traineddata', Uint8Array.from(atob(window.OCR_FRA), c => c.charCodeAt(0))); window.OCR_FRA = 1;
+    const a = new T.TessBaseAPI(); if (a.Init('/', 'fra', 1)) throw Error('lecteur'); a.SetPageSegMode(7); a.SetVariable('user_defined_dpi', '150');
+    return c => { const H = new TextEncoder().encode(`P5\n${c.w} ${c.h}\n255\n`), f = new Uint8Array(H.length + c.g.length); f.set(H); f.set(c.g, H.length); T.FS.writeFile('/input', f); if (a.SetImageFile(1, 0)) return ['', 0]; a.Recognize(null); return [a.GetUTF8Text().trim(), a.MeanTextConf()]; };
+  })().catch(e => { eye = null; throw e; });
+  const grey = (c, w = c.width, h = c.height) => { const d = c.getContext('2d').getImageData(0, 0, w, h).data, g = new Uint8Array(w * h); for (let k = 0; k < g.length; k++) g[k] = d[k * 4] * .3 + d[k * 4 + 1] * .59 + d[k * 4 + 2] * .11; return g; };
+  /* Plan → {texts, fit} : textes lus et échelle déduite, en points de l'image */
+  async function decode(c, tell = () => {}, alive = () => true) {
+    const ocr = await loadEye(), W = c.width, H = c.height, g = grey(c), it = COTES.texts(g, W, H, ocr); let r, t = Date.now(); await pause();
+    while (!(r = it.next()).done) if (Date.now() - t > 120) { tell(r.value); await pause(); if (!alive()) return null; t = Date.now(); }
+    const texts = r.value, ink = TRACE.ink(g, W, H); let fit = COTES.scale(ink, W, H, texts);
+    if (!fit && texts.filter(z => z.p?.area || z.p?.pair).length > 1) { const k = Math.min(1, 1250 / Math.max(W, H)), [d, x] = canvas(Math.round(W * k), Math.round(H * k)); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, d.width, d.height); const cm = 1200 / Math.max(d.width, d.height), R = TRACE.rooms(TRACE.read(grey(d), d.width, d.height, cm)).map(P => P.map(p => p.map(v => v / cm / k))); fit = COTES.scale(ink, W, H, texts, R.map(P => ({px2: M.area(P) * 1e4, has: (x, y) => M.inside([x, y], P)}))); }
+    return {texts, fit, off: COTES.wipe(ink, W, H, texts, fit?.dims)};
+  }
   /* zone : [x, y, largeur, hauteur] en parts de la page, dessinée à pleine finesse */
   async function page(doc, n, [zx, zy, zw, zh] = [0, 0, 1, 1]) {
     const p = await doc.getPage(n), v = p.getViewport({scale: 1}), k = 2400 / Math.max(v.width * zw, v.height * zh), V = p.getViewport({scale: k, offsetX: -zx * v.width * k, offsetY: -zy * v.height * k}), [c, x] = canvas(Math.round(v.width * zw * k), Math.round(v.height * zh * k)); await p.render({canvasContext: x, viewport: V}).promise; return c;
@@ -2915,7 +3074,7 @@ const Scan = (() => {
   /* ---------- étape 1 : cadrer et redresser ---------- */
   function crop(o) {
     const {c} = o, W = c.width, H = c.height; o.q ??= [[0, 0], [W, 0], [W, H], [0, H]]; const Q = o.q, full = () => Q.every((p, i) => p[0] === [0, W, W, 0][i] && p[1] === [0, 0, H, H][i]);
-    UI.open(`${steps(1)}<h2>Cadrez le plan</h2><p class="mute">${o.doc ? 'Faites glisser les 4 coins autour du plan à garder.' : 'Placez les 4 coins sur ceux du dessin, par exemple aux angles des murs extérieurs. L’image est recadrée et redressée.'}</p><div id="bd"></div><p class="err" role="alert"></p>
+    UI.open(`${steps(1)}<h2>Cadrez le plan</h2><p class="mute">${o.doc ? 'Faites glisser les 4 coins autour du plan, cotes comprises.' : 'Placez les 4 coins sur ceux de la feuille, ou autour du dessin en gardant les cotes dans le cadre. L’image est redressée.'}</p><div id="bd"></div><p class="err" role="alert"></p>
       <div class="acts wrap">${o.doc?.numPages > 1 ? `<label class="pg">Page<select id="pg">${Array.from({length: Math.min(o.doc.numPages, 300)}, (_, i) => `<option${i + 1 === o.n ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}<button class="btn" id="tr">Tourner</button><span class="sp"></span><button class="btn" id="dno">Annuler</button><button class="btn pri" id="dok">Continuer</button></div>`);
     const err = $('dlg').querySelector('.err'), ok = () => full() || TRACE.quadOk(Q, W, H);
     board($('bd'), c, Q, u => `<path d="M0 0H${W}V${H}H0ZM${Q.map(p => p.join(' ')).join('L')}Z" class="veil"/><path d="M${Q.map(p => p.join(' ')).join('L')}Z" class="quad" stroke-width="${2 * u}"/>`, () => { err.textContent = ok() ? '' : 'Les coins se croisent ou sont trop proches.'; });
@@ -2928,11 +3087,24 @@ const Scan = (() => {
         else {
         const out = TRACE.warp(c.getContext('2d').getImageData(0, 0, W, H).data, W, H, Q, w, h); let x; [d, x] = canvas(w, h); x.putImageData(new ImageData(out, w, h), 0, 0); }
       }
-      scale({c: d, back: () => crop(o), photo: o.photo && !full()});
+      measure({c: d, back: () => crop(o)});
     };
   }
 
-  /* ---------- étape 2 : échelle ---------- */
+  /* ---------- étape 2 : cotes lues sur le plan ---------- */
+  async function measure(o) {
+    const id = ++job, {c} = o, W = c.width, H = c.height; UI.open(`${steps(2)}<h2>Lecture des cotes…</h2><p class="mute" id="rd">Quelques secondes la première fois.</p><div class="acts"><button class="btn" id="dno">Donner l’échelle moi-même</button></div>`); $('dno').onclick = () => { job++; scale(o); }; await pause();
+    let r; try { r = await decode(c, v => { if ($('rd')) $('rd').textContent = `${v.done} textes lus sur ${v.of}`; }, () => id === job); } catch { if (id === job) scale({...o, note: 'La lecture automatique des cotes n’a pas pu démarrer sur cet appareil.'}); return; } if (id !== job) return;
+    const f = r?.fit, k = f && [f.kx, f.ky]; if (!f || Math.max(W * f.kx, H * f.ky) > 30000 || Math.min(W * f.kx, H * f.ky) < 50) return scale({...o, note: r?.texts.some(z => z.p?.len) ? 'Les cotes lues ne concordent pas assez pour en déduire l’échelle.' : 'Aucune cote lisible trouvée sur ce plan.'});
+    const has = App.st.rooms.length + App.st.items.length > 0, sure = f.by === 'surfaces' ? f.n > 2 : f.n > 3 || f.n >= f.total * .7, u = Math.max(W, H) / 640, vals = [...new Set(f.used.map(c => nb(c.cm / 100, 2)))];
+    UI.open(`${steps(2)}<h2>${f.by === 'surfaces' ? 'Surfaces lues' : 'Cotes lues'}</h2><p>${f.by === 'surfaces' ? `Échelle déduite de ${f.n} surfaces écrites sur le plan.` : `<b>${f.n} cotes concordent</b> sur ${f.total} lues : ${vals.join(', ')} m.`}</p>${sure ? '' : '<p class="note">Peu de cotes concordent : comparez bien les traits verts avec le plan.</p>'}
+      <div class="board"><svg viewBox="0 0 ${W} ${H}" style="aspect-ratio:${W}/${H};width:min(100%,calc(${small.matches ? 36 : 46}dvh * ${W / H}))"><image href="${c.toDataURL('image/jpeg', .85)}" width="${W}" height="${H}"/>${f.used.map(q => { const [x, y, X, Y] = q.v ? [q.c, q.a, q.c, q.b] : [q.a, q.c, q.b, q.c]; return `<path class="got" stroke-width="${2.6 * u}" d="M${x} ${y}L${X} ${Y}"/><circle class="got" cx="${x}" cy="${y}" r="${3.4 * u}"/><circle class="got" cx="${X}" cy="${Y}" r="${3.4 * u}"/>`; }).join('')}</svg></div>
+      ${has ? `<label for="to">Où le poser ?<select id="to"><option value="new">Dans un nouveau projet</option><option value="here">Sous « ${esc(App.st.name)} »</option></select></label>` : ''}
+      <div class="acts wrap"><button class="btn" id="dno">Retour</button><button class="btn" id="man">Régler moi-même</button><button class="btn pri" id="dok">Tracer les pièces</button></div>`);
+    $('dno').onclick = o.back; $('man').onclick = () => scale(o); $('dok').onclick = async () => { const here = $('to')?.value === 'here' || !has; $('dok').disabled = true; UI.close(); if (await place(c, W * k[0], H * k[1], here, r)) all(); };
+  }
+
+  /* ---------- étape 2 bis : échelle à la main ---------- */
   /* L1² = (kx·dx1)² + (ky·dy1)² : deux cotes de sens différents donnent aussi la déformation */
   function solve(a, A, b, B) {
     const d = (p, i) => (p[1][i] - p[0][i]) ** 2, l = Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]), k = A / l; if (!b) return [k, k];
@@ -2940,7 +3112,7 @@ const Scan = (() => {
   }
   function scale(o) {
     const {c} = o, W = c.width, H = c.height, P = o.p ??= [[W * .25, H * .5], [W * .75, H * .5]], has = App.st.rooms.length + App.st.items.length > 0;
-    UI.open(`${steps(2)}<h2>Donnez l’échelle</h2><p class="mute">Placez les deux points aux bouts d’une cote connue, la plus longue possible. Pas de cote ? Prenez la largeur d’une porte, souvent 83 cm.</p><div id="bd"></div>
+    UI.open(`${steps(2)}<h2>Donnez l’échelle</h2>${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}<p class="mute">Placez les deux points aux bouts d’une cote connue, la plus longue possible. Pas de cote ? Prenez la largeur d’une porte, souvent 83 cm.</p><div id="bd"></div>
       <form id="sf"><div class="g2"><label for="l1"><span><i class="k1"></i>Longueur réelle (m)</span><input id="l1" inputmode="decimal" autocomplete="off" placeholder="par exemple 4,20" value="${esc(o.l1 ?? '')}"></label>${P.length > 2 ? `<label for="l2"><span><i class="k2"></i>Seconde cote (m)</span><input id="l2" inputmode="decimal" autocomplete="off" value="${esc(o.l2 ?? '')}"></label>` : ''}</div>
       ${P.length > 2 ? '' : '<button type="button" class="link" id="more2">Ajouter une cote dans l’autre sens, plus précis pour une photo</button>'}
       ${has && !o.keep ? `<label for="to">Où le poser ?<select id="to"><option value="new">Dans un nouveau projet</option><option value="here">Sous « ${esc(App.st.name)} »</option></select></label>` : ''}<p class="err" role="alert" id="se"></p><p class="mute" id="sz"></p>
@@ -2958,12 +3130,12 @@ const Scan = (() => {
     };
   }
   const stop = () => { job++; UI.close(); };
-  async function place(c, W, H, here) {
+  async function place(c, W, H, here, r) {
     const id = M.uid(), url = c.toDataURL('image/jpeg', .82), kept = await App.images.put(id, url);
     if (!here) { const st = M.blank('Mon plan'); if (!App.open(st)) return; }
     const st = App.st; let x = 0, y = 0; if (st.rooms.length) { const p = st.rooms.flatMap(r => r.pts), a = [0, 1].map(i => (Math.min(...p.map(q => q[i])) + Math.max(...p.map(q => q[i]))) / 2); x = a[0] - W / 2; y = a[1] - H / 2; }
-    st.bg = {id, x: M.r2(x), y: M.r2(y), W: M.r2(W), H: M.r2(H), o: .8}; document.querySelector('nav [data-tab=plan]').click(); App.select(null); shown = true; App.commit(); Plan.fit();
-    if (!kept) App.toast('L’image n’a pas pu être enregistrée dans ce navigateur : elle disparaîtra à la fermeture. Tracez vos pièces maintenant.');
+    if (r) seen = {id, w: c.width, h: c.height, ...r}; st.bg = {id, x: M.r2(x), y: M.r2(y), W: M.r2(W), H: M.r2(H), o: .8}; document.querySelector('nav [data-tab=plan]').click(); App.select(null); shown = true; App.commit(); Plan.fit();
+    if (!kept) App.toast('L’image n’a pas pu être enregistrée dans ce navigateur : elle disparaîtra à la fermeture. Tracez vos pièces maintenant.'); return true;
   }
 
   /* ---------- commandes sur la page ---------- */
@@ -2977,12 +3149,21 @@ const Scan = (() => {
   const mark = () => { if (small.matches && ['wand', 'bgmove'].includes(Plan.tool) && shown) panel(false); $('bgp').querySelectorAll('[data-tool]').forEach(b => { b.classList.toggle('on', b.dataset.tool === Plan.tool); b.setAttribute('aria-pressed', b.dataset.tool === Plan.tool); }); };
 
   /* ---------- pièces reconnues ---------- */
-  let memo = null;
+  let memo = null, seen = null;                                   // seen : textes lus sur l'image en place
+  /* Textes et cotes en cm sur le plan ; l'image est relue si elle vient d'un projet rouvert */
+  async function notes() {
+    const b = App.st.bg; if (!b) return null; if (seen?.id !== b.id) { const src = await App.images.get(b.id); if (!src) return null; const i = await picture(src), [c, x] = canvas(i.naturalWidth, i.naturalHeight); x.drawImage(i, 0, 0); try { seen = {id: b.id, w: c.width, h: c.height, ...await decode(c)}; } catch { seen = {id: b.id, w: 1, h: 1, texts: []}; } }
+    const X = b.W / seen.w, Y = b.H / seen.h, f = seen.fit, ok = f && Math.abs(f.kx / X - 1) < .04 && Math.abs(f.ky / Y - 1) < .04;
+    return {texts: seen.texts.map(z => ({...z, at: [b.x + (z.x + z.w / 2) * X, b.y + (z.y + z.h / 2) * Y]})), used: ok ? (f.dims || f.used).map(c => { const [o, k] = c.v ? [b.y, Y] : [b.x, X]; return {v: c.v, a: o + c.a * k, b: o + c.b * k, cm: c.cm}; }) : []};
+  }
   async function reading() {
     const b = App.st.bg, key = [b.id, b.W, b.H].join(); if (memo?.key === key) return memo.R; const src = await App.images.get(b.id); if (!src) return null; const i = await picture(src);
-    const cm = Math.max(.9, Math.max(b.W, b.H) / 1250), w = Math.max(8, Math.round(b.W / cm)), h = Math.max(8, Math.round(b.H / cm)), [, x] = canvas(w, h); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h);
-    const d = x.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h); for (let k = 0; k < g.length; k++) g[k] = d[k * 4] * .3 + d[k * 4 + 1] * .59 + d[k * 4 + 2] * .11;
-    const R = TRACE.read(g, w, h, cm); memo = {key, R}; return R;
+    const cm = Math.max(.9, Math.max(b.W, b.H) / 1250), w = Math.max(8, Math.round(b.W / cm)), h = Math.max(8, Math.round(b.H / cm)), [c, x] = canvas(w, h); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h);
+    /* sans les cotes et les textes ; plusieurs lectures si les pièces ne correspondent pas aux noms écrits */
+    const I = await notes(), at = I ? I.texts.filter(z => z.name && z.c > 40).map(z => [z.at[0] - b.x, z.at[1] - b.y]) : [], O = seen?.off, view = L => { if (!L.length) return c; const [f, y] = canvas(i.naturalWidth, i.naturalHeight); y.drawImage(i, 0, 0); const px = y.getImageData(0, 0, f.width, f.height).data, lum = (u, v) => { u = M.clamp(Math.round(u), 0, f.width - 1); v = M.clamp(Math.round(v), 0, f.height - 1); const k = (v * f.width + u) * 4; return [px[k] + px[k + 1] + px[k + 2], `rgb(${px[k]},${px[k + 1]},${px[k + 2]})`]; };
+      for (const [X, Y, A, B] of L) { y.fillStyle = [0, .25, .5, .75, 1].flatMap(q => [[X + A * q, Y - 2], [X + A * q, Y + B + 1], [X - 2, Y + B * q], [X + A + 1, Y + B * q]]).map(p => lum(...p)).sort((p, q) => q[0] - p[0])[0][1]; y.fillRect(X, Y, A, B); } const [e, z] = canvas(w, h); z.imageSmoothingQuality = 'high'; z.drawImage(f, 0, 0, w, h); return e; };
+    let best = null; for (const L of O?.T.length + O?.D.length ? [[...O.T, ...O.D], ...O.D.length ? [O.T] : [], []] : [[]]) { const R = TRACE.read(grey(view(L)), w, h, cm), P = TRACE.rooms(R).filter(P => M.area(P) >= 1), s = at.length > 1 ? COTES.score(P, at, M.inside) : 0; if (!best || s > best.s) best = {R, s}; if (at.length < 2 || s >= at.length * .85) break; await pause(); }
+    memo = {key, R: best.R}; return best.R;
   }
   const busy = async f => { const p = document.body; if (p.classList.contains('wait')) return; p.classList.add('wait'); App.toast('Lecture du plan…'); await pause(); try { return await f(); } catch { App.toast('Le plan n’a pas pu être lu. Tracez les pièces à la main par-dessus.'); } finally { p.classList.remove('wait'); } };
   /* Contour lu → contour posé : aligné sur les pièces voisines, à une cloison près */
@@ -2992,17 +3173,19 @@ const Scan = (() => {
     const R = M.orient(out.map(p => p.map(Math.round))); return M.validRoom(R) ? R : (Q.length > 2 && M.validRoom(M.orient(Q.map(p => p.map(Math.round))))) ? M.orient(Q.map(p => p.map(Math.round))) : null;
   }
   const taken = (P, rooms) => { const c = M.centroid(P); return rooms.some(r => M.inside(c, r.pts) || M.inside(M.centroid(r.pts), P)); };
-  function create(L) {
-    const st = App.st, N = []; let k = st.rooms.length + 1; for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { const pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; while (st.rooms.some(r => r.name === `Pièce ${k}`)) k++; const r = M.newRoom(`Pièce ${k}`, 'Autre', pts); st.rooms.push(r); N.push(r); } return N;
+  function create(L, I) {
+    const st = App.st, N = []; let k = st.rooms.length + 1; N.off = [];
+    const free = n => { if (!st.rooms.some(r => r.name === n)) return n; let i = 2; while (st.rooms.some(r => r.name === `${n} ${i}`)) i++; return `${n} ${i}`; }; for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { let pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; if (I?.used.length) { const s = COTES.snap(pts, I.used); if (s.n && M.validRoom(s.pts)) pts = s.pts; }
+      const Z = (I?.texts || []).filter(z => M.inside(z.at, pts)), t = COTES.label(Z), m = Z.filter(z => z.p?.area > .5); while (st.rooms.some(r => r.name === `Pièce ${k}`)) k++; const r = M.newRoom(t ? free(t.name) : `Pièce ${k}`, t ? t.type : 'Autre', pts); st.rooms.push(r); N.push(r); if (m.length === 1 && Math.abs(M.area(pts) / m[0].p.area - 1) > .08) N.off.push(`${r.name} (${nb(m[0].p.area, 1)} m² écrits, ${nb(M.area(pts), 1)} tracés)`); } return N;
   }
   const all = () => busy(async () => {
-    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L);
+    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L, await notes());
     if (!N.length) return App.toast(st.rooms.length && L.length ? 'Toutes les pièces reconnues sont déjà tracées.' : 'Aucune pièce fermée reconnue. Vérifiez l’échelle, essayez « Toucher une pièce », ou tracez-les avec « Forme libre ».');
-    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. Comparez avec l’image : touchez une pièce pour la nommer ou corriger ses murs.`, {undo: true});
+    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. ${N.off.length ? `À vérifier : ${N.off.slice(0, 3).join(', ')}.` : 'Comparez avec l’image : touchez une pièce pour corriger son nom ou ses murs.'}`, {undo: true});
   });
   const tap = p => busy(async () => {
     const st = App.st, b = st.bg, R = await reading(); if (st !== App.st || !b) return; if (!R) return lost(); const x = (p[0] - b.x) / R.cm, y = (p[1] - b.y) / R.cm, P = TRACE.roomAt(R, x, y); if (!P) return App.toast('Pas de pièce fermée à cet endroit. Tracez-la avec « Pièce » ou « Forme libre ».');
-    const N = create([P]); if (!N.length) return App.toast('Cette pièce est déjà tracée, ou chevauche sa voisine.'); Plan.setTool(null); App.sel = {t: 'room', id: N[0].id}; App.commit(); App.openInsp(); App.toast(`« ${N[0].name} » créée, ${nb(M.area(N[0].pts), 1)} m². Vérifiez ses murs et donnez-lui un nom.`, {undo: true});
+    const N = create([P], await notes()); if (!N.length) return App.toast('Cette pièce est déjà tracée, ou chevauche sa voisine.'); Plan.setTool(null); App.sel = {t: 'room', id: N[0].id}; App.commit(); App.openInsp(); App.toast(`« ${N[0].name} » créée, ${nb(M.area(N[0].pts), 1)} m². Vérifiez ses murs et donnez-lui un nom.`, {undo: true});
   });
   const lost = () => App.toast('L’image du plan n’est plus dans ce navigateur. Réimportez-la avec « Remplacer ».');
 
@@ -3011,7 +3194,7 @@ const Scan = (() => {
     const b = App.st.bg; if (b && $('bgp').hidden) return panel(true); if (b) return panel(false); ask();
   }
   function ask() {
-    UI.open(`<h2>Partir d’un plan existant</h2><p>Photo d’un plan papier, capture d’écran, image ou PDF. Vous le cadrez, vous donnez une cote, et les pièces se tracent dessus.</p><div class="acts wrap">${coarse.matches ? '<button class="btn pri" id="cam">Prendre une photo</button>' : ''}<button class="btn${coarse.matches ? '' : ' pri'}" id="fil">Choisir un fichier</button><button class="btn" id="dno">Annuler</button></div><p class="mute">Pour une photo nette : posez le plan à plat, sans ombre, et cadrez-le en entier. Rien n’est envoyé, tout reste sur votre appareil.</p>`);
+    UI.open(`<h2>Partir d’un plan existant</h2><p>Photo d’un plan papier, capture d’écran, image ou PDF. Les cotes écrites sont lues automatiquement et les pièces se tracent à la bonne taille. Sans cote lisible, une seule mesure suffit.</p><div class="acts wrap">${coarse.matches ? '<button class="btn pri" id="cam">Prendre une photo</button>' : ''}<button class="btn${coarse.matches ? '' : ' pri'}" id="fil">Choisir un fichier</button><button class="btn" id="dno">Annuler</button></div><p class="mute">Pour une photo nette : posez le plan à plat, sans ombre, et cadrez-le en entier. Rien n’est envoyé, tout reste sur votre appareil.</p>`);
     if ($('cam')) $('cam').onclick = () => App.pick('image/*', take, true); $('fil').onclick = () => App.pick('image/*,application/pdf,.pdf', take); $('dno').onclick = stop;
   }
   const act = {

@@ -224,3 +224,4 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
 .acts.wrap{flex-wrap:wrap}.acts .sp{flex:1}.pg{display:flex;align-items:center;gap:8px;margin:0}.pg select{width:auto}
 @media(max-width:900px),(max-height:500px){#bgp{top:auto;bottom:12px;left:12px;right:12px;width:auto;max-width:460px;grid-template-columns:1fr 1fr;gap:6px 8px}#bgp>*{grid-column:1/-1}#bgp>.btn{grid-column:auto;font-size:14px;padding:0 8px}#stage:has(#bgp:not([hidden])) .zoom,#stage:has(#bgp:not([hidden])) #hint,#stage:has(#bgp:not([hidden])) #warn{display:none}#stage:has(#quick:not([hidden])) #bgp{display:none}}
 @media(max-width:600px){.acts .sp{display:none}}
+.board .got{stroke:#12824c;stroke-linecap:round}.board circle.got{fill:#12824c;stroke:none}

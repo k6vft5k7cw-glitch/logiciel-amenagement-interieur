@@ -12,6 +12,21 @@ const Scan = (() => {
   /* ---------- lecture du fichier ---------- */
   let pdf; const script = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(Error('lecteur')); }; document.head.append(s); });
   const loadPdf = () => pdf ??= (async () => { if (!window.pdfjsLib) await script('vendor/pdf.min.js'); if (!window.pdfjsWorker) await script('vendor/pdf.worker.min.js'); return window.pdfjsLib; })().catch(e => { pdf = null; throw e; });
+  /* Lecture des lettres et des chiffres, sur l'appareil : chargée au premier plan importé */
+  let eye; const loadEye = () => eye ??= (async () => {
+    if (!window.OCR_FRA) await script('vendor/ocr-fra.js'); if (!window.TesseractCore) await script('vendor/ocr.js'); const T = await window.TesseractCore({print() {}, printErr() {}}); T.FS.writeFile('/fra.traineddata', Uint8Array.from(atob(window.OCR_FRA), c => c.charCodeAt(0))); window.OCR_FRA = 1;
+    const a = new T.TessBaseAPI(); if (a.Init('/', 'fra', 1)) throw Error('lecteur'); a.SetPageSegMode(7); a.SetVariable('user_defined_dpi', '150');
+    return c => { const H = new TextEncoder().encode(`P5\n${c.w} ${c.h}\n255\n`), f = new Uint8Array(H.length + c.g.length); f.set(H); f.set(c.g, H.length); T.FS.writeFile('/input', f); if (a.SetImageFile(1, 0)) return ['', 0]; a.Recognize(null); return [a.GetUTF8Text().trim(), a.MeanTextConf()]; };
+  })().catch(e => { eye = null; throw e; });
+  const grey = (c, w = c.width, h = c.height) => { const d = c.getContext('2d').getImageData(0, 0, w, h).data, g = new Uint8Array(w * h); for (let k = 0; k < g.length; k++) g[k] = d[k * 4] * .3 + d[k * 4 + 1] * .59 + d[k * 4 + 2] * .11; return g; };
+  /* Plan → {texts, fit} : textes lus et échelle déduite, en points de l'image */
+  async function decode(c, tell = () => {}, alive = () => true) {
+    const ocr = await loadEye(), W = c.width, H = c.height, g = grey(c), it = COTES.texts(g, W, H, ocr); let r, t = Date.now(); await pause();
+    while (!(r = it.next()).done) if (Date.now() - t > 120) { tell(r.value); await pause(); if (!alive()) return null; t = Date.now(); }
+    const texts = r.value, ink = TRACE.ink(g, W, H); let fit = COTES.scale(ink, W, H, texts);
+    if (!fit && texts.filter(z => z.p?.area || z.p?.pair).length > 1) { const k = Math.min(1, 1250 / Math.max(W, H)), [d, x] = canvas(Math.round(W * k), Math.round(H * k)); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, d.width, d.height); const cm = 1200 / Math.max(d.width, d.height), R = TRACE.rooms(TRACE.read(grey(d), d.width, d.height, cm)).map(P => P.map(p => p.map(v => v / cm / k))); fit = COTES.scale(ink, W, H, texts, R.map(P => ({px2: M.area(P) * 1e4, has: (x, y) => M.inside([x, y], P)}))); }
+    return {texts, fit, off: COTES.wipe(ink, W, H, texts, fit?.dims)};
+  }
   /* zone : [x, y, largeur, hauteur] en parts de la page, dessinée à pleine finesse */
   async function page(doc, n, [zx, zy, zw, zh] = [0, 0, 1, 1]) {
     const p = await doc.getPage(n), v = p.getViewport({scale: 1}), k = 2400 / Math.max(v.width * zw, v.height * zh), V = p.getViewport({scale: k, offsetX: -zx * v.width * k, offsetY: -zy * v.height * k}), [c, x] = canvas(Math.round(v.width * zw * k), Math.round(v.height * zh * k)); await p.render({canvasContext: x, viewport: V}).promise; return c;
@@ -52,7 +67,7 @@ const Scan = (() => {
   /* ---------- étape 1 : cadrer et redresser ---------- */
   function crop(o) {
     const {c} = o, W = c.width, H = c.height; o.q ??= [[0, 0], [W, 0], [W, H], [0, H]]; const Q = o.q, full = () => Q.every((p, i) => p[0] === [0, W, W, 0][i] && p[1] === [0, 0, H, H][i]);
-    UI.open(`${steps(1)}<h2>Cadrez le plan</h2><p class="mute">${o.doc ? 'Faites glisser les 4 coins autour du plan à garder.' : 'Placez les 4 coins sur ceux du dessin, par exemple aux angles des murs extérieurs. L’image est recadrée et redressée.'}</p><div id="bd"></div><p class="err" role="alert"></p>
+    UI.open(`${steps(1)}<h2>Cadrez le plan</h2><p class="mute">${o.doc ? 'Faites glisser les 4 coins autour du plan, cotes comprises.' : 'Placez les 4 coins sur ceux de la feuille, ou autour du dessin en gardant les cotes dans le cadre. L’image est redressée.'}</p><div id="bd"></div><p class="err" role="alert"></p>
       <div class="acts wrap">${o.doc?.numPages > 1 ? `<label class="pg">Page<select id="pg">${Array.from({length: Math.min(o.doc.numPages, 300)}, (_, i) => `<option${i + 1 === o.n ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}<button class="btn" id="tr">Tourner</button><span class="sp"></span><button class="btn" id="dno">Annuler</button><button class="btn pri" id="dok">Continuer</button></div>`);
     const err = $('dlg').querySelector('.err'), ok = () => full() || TRACE.quadOk(Q, W, H);
     board($('bd'), c, Q, u => `<path d="M0 0H${W}V${H}H0ZM${Q.map(p => p.join(' ')).join('L')}Z" class="veil"/><path d="M${Q.map(p => p.join(' ')).join('L')}Z" class="quad" stroke-width="${2 * u}"/>`, () => { err.textContent = ok() ? '' : 'Les coins se croisent ou sont trop proches.'; });
@@ -65,11 +80,24 @@ const Scan = (() => {
         else {
         const out = TRACE.warp(c.getContext('2d').getImageData(0, 0, W, H).data, W, H, Q, w, h); let x; [d, x] = canvas(w, h); x.putImageData(new ImageData(out, w, h), 0, 0); }
       }
-      scale({c: d, back: () => crop(o), photo: o.photo && !full()});
+      measure({c: d, back: () => crop(o)});
     };
   }
 
-  /* ---------- étape 2 : échelle ---------- */
+  /* ---------- étape 2 : cotes lues sur le plan ---------- */
+  async function measure(o) {
+    const id = ++job, {c} = o, W = c.width, H = c.height; UI.open(`${steps(2)}<h2>Lecture des cotes…</h2><p class="mute" id="rd">Quelques secondes la première fois.</p><div class="acts"><button class="btn" id="dno">Donner l’échelle moi-même</button></div>`); $('dno').onclick = () => { job++; scale(o); }; await pause();
+    let r; try { r = await decode(c, v => { if ($('rd')) $('rd').textContent = `${v.done} textes lus sur ${v.of}`; }, () => id === job); } catch { if (id === job) scale({...o, note: 'La lecture automatique des cotes n’a pas pu démarrer sur cet appareil.'}); return; } if (id !== job) return;
+    const f = r?.fit, k = f && [f.kx, f.ky]; if (!f || Math.max(W * f.kx, H * f.ky) > 30000 || Math.min(W * f.kx, H * f.ky) < 50) return scale({...o, note: r?.texts.some(z => z.p?.len) ? 'Les cotes lues ne concordent pas assez pour en déduire l’échelle.' : 'Aucune cote lisible trouvée sur ce plan.'});
+    const has = App.st.rooms.length + App.st.items.length > 0, sure = f.by === 'surfaces' ? f.n > 2 : f.n > 3 || f.n >= f.total * .7, u = Math.max(W, H) / 640, vals = [...new Set(f.used.map(c => nb(c.cm / 100, 2)))];
+    UI.open(`${steps(2)}<h2>${f.by === 'surfaces' ? 'Surfaces lues' : 'Cotes lues'}</h2><p>${f.by === 'surfaces' ? `Échelle déduite de ${f.n} surfaces écrites sur le plan.` : `<b>${f.n} cotes concordent</b> sur ${f.total} lues : ${vals.join(', ')} m.`}</p>${sure ? '' : '<p class="note">Peu de cotes concordent : comparez bien les traits verts avec le plan.</p>'}
+      <div class="board"><svg viewBox="0 0 ${W} ${H}" style="aspect-ratio:${W}/${H};width:min(100%,calc(${small.matches ? 36 : 46}dvh * ${W / H}))"><image href="${c.toDataURL('image/jpeg', .85)}" width="${W}" height="${H}"/>${f.used.map(q => { const [x, y, X, Y] = q.v ? [q.c, q.a, q.c, q.b] : [q.a, q.c, q.b, q.c]; return `<path class="got" stroke-width="${2.6 * u}" d="M${x} ${y}L${X} ${Y}"/><circle class="got" cx="${x}" cy="${y}" r="${3.4 * u}"/><circle class="got" cx="${X}" cy="${Y}" r="${3.4 * u}"/>`; }).join('')}</svg></div>
+      ${has ? `<label for="to">Où le poser ?<select id="to"><option value="new">Dans un nouveau projet</option><option value="here">Sous « ${esc(App.st.name)} »</option></select></label>` : ''}
+      <div class="acts wrap"><button class="btn" id="dno">Retour</button><button class="btn" id="man">Régler moi-même</button><button class="btn pri" id="dok">Tracer les pièces</button></div>`);
+    $('dno').onclick = o.back; $('man').onclick = () => scale(o); $('dok').onclick = async () => { const here = $('to')?.value === 'here' || !has; $('dok').disabled = true; UI.close(); if (await place(c, W * k[0], H * k[1], here, r)) all(); };
+  }
+
+  /* ---------- étape 2 bis : échelle à la main ---------- */
   /* L1² = (kx·dx1)² + (ky·dy1)² : deux cotes de sens différents donnent aussi la déformation */
   function solve(a, A, b, B) {
     const d = (p, i) => (p[1][i] - p[0][i]) ** 2, l = Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]), k = A / l; if (!b) return [k, k];
@@ -77,7 +105,7 @@ const Scan = (() => {
   }
   function scale(o) {
     const {c} = o, W = c.width, H = c.height, P = o.p ??= [[W * .25, H * .5], [W * .75, H * .5]], has = App.st.rooms.length + App.st.items.length > 0;
-    UI.open(`${steps(2)}<h2>Donnez l’échelle</h2><p class="mute">Placez les deux points aux bouts d’une cote connue, la plus longue possible. Pas de cote ? Prenez la largeur d’une porte, souvent 83 cm.</p><div id="bd"></div>
+    UI.open(`${steps(2)}<h2>Donnez l’échelle</h2>${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}<p class="mute">Placez les deux points aux bouts d’une cote connue, la plus longue possible. Pas de cote ? Prenez la largeur d’une porte, souvent 83 cm.</p><div id="bd"></div>
       <form id="sf"><div class="g2"><label for="l1"><span><i class="k1"></i>Longueur réelle (m)</span><input id="l1" inputmode="decimal" autocomplete="off" placeholder="par exemple 4,20" value="${esc(o.l1 ?? '')}"></label>${P.length > 2 ? `<label for="l2"><span><i class="k2"></i>Seconde cote (m)</span><input id="l2" inputmode="decimal" autocomplete="off" value="${esc(o.l2 ?? '')}"></label>` : ''}</div>
       ${P.length > 2 ? '' : '<button type="button" class="link" id="more2">Ajouter une cote dans l’autre sens, plus précis pour une photo</button>'}
       ${has && !o.keep ? `<label for="to">Où le poser ?<select id="to"><option value="new">Dans un nouveau projet</option><option value="here">Sous « ${esc(App.st.name)} »</option></select></label>` : ''}<p class="err" role="alert" id="se"></p><p class="mute" id="sz"></p>
@@ -95,12 +123,12 @@ const Scan = (() => {
     };
   }
   const stop = () => { job++; UI.close(); };
-  async function place(c, W, H, here) {
+  async function place(c, W, H, here, r) {
     const id = M.uid(), url = c.toDataURL('image/jpeg', .82), kept = await App.images.put(id, url);
     if (!here) { const st = M.blank('Mon plan'); if (!App.open(st)) return; }
     const st = App.st; let x = 0, y = 0; if (st.rooms.length) { const p = st.rooms.flatMap(r => r.pts), a = [0, 1].map(i => (Math.min(...p.map(q => q[i])) + Math.max(...p.map(q => q[i]))) / 2); x = a[0] - W / 2; y = a[1] - H / 2; }
-    st.bg = {id, x: M.r2(x), y: M.r2(y), W: M.r2(W), H: M.r2(H), o: .8}; document.querySelector('nav [data-tab=plan]').click(); App.select(null); shown = true; App.commit(); Plan.fit();
-    if (!kept) App.toast('L’image n’a pas pu être enregistrée dans ce navigateur : elle disparaîtra à la fermeture. Tracez vos pièces maintenant.');
+    if (r) seen = {id, w: c.width, h: c.height, ...r}; st.bg = {id, x: M.r2(x), y: M.r2(y), W: M.r2(W), H: M.r2(H), o: .8}; document.querySelector('nav [data-tab=plan]').click(); App.select(null); shown = true; App.commit(); Plan.fit();
+    if (!kept) App.toast('L’image n’a pas pu être enregistrée dans ce navigateur : elle disparaîtra à la fermeture. Tracez vos pièces maintenant.'); return true;
   }
 
   /* ---------- commandes sur la page ---------- */
@@ -114,12 +142,21 @@ const Scan = (() => {
   const mark = () => { if (small.matches && ['wand', 'bgmove'].includes(Plan.tool) && shown) panel(false); $('bgp').querySelectorAll('[data-tool]').forEach(b => { b.classList.toggle('on', b.dataset.tool === Plan.tool); b.setAttribute('aria-pressed', b.dataset.tool === Plan.tool); }); };
 
   /* ---------- pièces reconnues ---------- */
-  let memo = null;
+  let memo = null, seen = null;                                   // seen : textes lus sur l'image en place
+  /* Textes et cotes en cm sur le plan ; l'image est relue si elle vient d'un projet rouvert */
+  async function notes() {
+    const b = App.st.bg; if (!b) return null; if (seen?.id !== b.id) { const src = await App.images.get(b.id); if (!src) return null; const i = await picture(src), [c, x] = canvas(i.naturalWidth, i.naturalHeight); x.drawImage(i, 0, 0); try { seen = {id: b.id, w: c.width, h: c.height, ...await decode(c)}; } catch { seen = {id: b.id, w: 1, h: 1, texts: []}; } }
+    const X = b.W / seen.w, Y = b.H / seen.h, f = seen.fit, ok = f && Math.abs(f.kx / X - 1) < .04 && Math.abs(f.ky / Y - 1) < .04;
+    return {texts: seen.texts.map(z => ({...z, at: [b.x + (z.x + z.w / 2) * X, b.y + (z.y + z.h / 2) * Y]})), used: ok ? (f.dims || f.used).map(c => { const [o, k] = c.v ? [b.y, Y] : [b.x, X]; return {v: c.v, a: o + c.a * k, b: o + c.b * k, cm: c.cm}; }) : []};
+  }
   async function reading() {
     const b = App.st.bg, key = [b.id, b.W, b.H].join(); if (memo?.key === key) return memo.R; const src = await App.images.get(b.id); if (!src) return null; const i = await picture(src);
-    const cm = Math.max(.9, Math.max(b.W, b.H) / 1250), w = Math.max(8, Math.round(b.W / cm)), h = Math.max(8, Math.round(b.H / cm)), [, x] = canvas(w, h); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h);
-    const d = x.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h); for (let k = 0; k < g.length; k++) g[k] = d[k * 4] * .3 + d[k * 4 + 1] * .59 + d[k * 4 + 2] * .11;
-    const R = TRACE.read(g, w, h, cm); memo = {key, R}; return R;
+    const cm = Math.max(.9, Math.max(b.W, b.H) / 1250), w = Math.max(8, Math.round(b.W / cm)), h = Math.max(8, Math.round(b.H / cm)), [c, x] = canvas(w, h); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h);
+    /* sans les cotes et les textes ; plusieurs lectures si les pièces ne correspondent pas aux noms écrits */
+    const I = await notes(), at = I ? I.texts.filter(z => z.name && z.c > 40).map(z => [z.at[0] - b.x, z.at[1] - b.y]) : [], O = seen?.off, view = L => { if (!L.length) return c; const [f, y] = canvas(i.naturalWidth, i.naturalHeight); y.drawImage(i, 0, 0); const px = y.getImageData(0, 0, f.width, f.height).data, lum = (u, v) => { u = M.clamp(Math.round(u), 0, f.width - 1); v = M.clamp(Math.round(v), 0, f.height - 1); const k = (v * f.width + u) * 4; return [px[k] + px[k + 1] + px[k + 2], `rgb(${px[k]},${px[k + 1]},${px[k + 2]})`]; };
+      for (const [X, Y, A, B] of L) { y.fillStyle = [0, .25, .5, .75, 1].flatMap(q => [[X + A * q, Y - 2], [X + A * q, Y + B + 1], [X - 2, Y + B * q], [X + A + 1, Y + B * q]]).map(p => lum(...p)).sort((p, q) => q[0] - p[0])[0][1]; y.fillRect(X, Y, A, B); } const [e, z] = canvas(w, h); z.imageSmoothingQuality = 'high'; z.drawImage(f, 0, 0, w, h); return e; };
+    let best = null; for (const L of O?.T.length + O?.D.length ? [[...O.T, ...O.D], ...O.D.length ? [O.T] : [], []] : [[]]) { const R = TRACE.read(grey(view(L)), w, h, cm), P = TRACE.rooms(R).filter(P => M.area(P) >= 1), s = at.length > 1 ? COTES.score(P, at, M.inside) : 0; if (!best || s > best.s) best = {R, s}; if (at.length < 2 || s >= at.length * .85) break; await pause(); }
+    memo = {key, R: best.R}; return best.R;
   }
   const busy = async f => { const p = document.body; if (p.classList.contains('wait')) return; p.classList.add('wait'); App.toast('Lecture du plan…'); await pause(); try { return await f(); } catch { App.toast('Le plan n’a pas pu être lu. Tracez les pièces à la main par-dessus.'); } finally { p.classList.remove('wait'); } };
   /* Contour lu → contour posé : aligné sur les pièces voisines, à une cloison près */
@@ -129,17 +166,19 @@ const Scan = (() => {
     const R = M.orient(out.map(p => p.map(Math.round))); return M.validRoom(R) ? R : (Q.length > 2 && M.validRoom(M.orient(Q.map(p => p.map(Math.round))))) ? M.orient(Q.map(p => p.map(Math.round))) : null;
   }
   const taken = (P, rooms) => { const c = M.centroid(P); return rooms.some(r => M.inside(c, r.pts) || M.inside(M.centroid(r.pts), P)); };
-  function create(L) {
-    const st = App.st, N = []; let k = st.rooms.length + 1; for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { const pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; while (st.rooms.some(r => r.name === `Pièce ${k}`)) k++; const r = M.newRoom(`Pièce ${k}`, 'Autre', pts); st.rooms.push(r); N.push(r); } return N;
+  function create(L, I) {
+    const st = App.st, N = []; let k = st.rooms.length + 1; N.off = [];
+    const free = n => { if (!st.rooms.some(r => r.name === n)) return n; let i = 2; while (st.rooms.some(r => r.name === `${n} ${i}`)) i++; return `${n} ${i}`; }; for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { let pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; if (I?.used.length) { const s = COTES.snap(pts, I.used); if (s.n && M.validRoom(s.pts)) pts = s.pts; }
+      const Z = (I?.texts || []).filter(z => M.inside(z.at, pts)), t = COTES.label(Z), m = Z.filter(z => z.p?.area > .5); while (st.rooms.some(r => r.name === `Pièce ${k}`)) k++; const r = M.newRoom(t ? free(t.name) : `Pièce ${k}`, t ? t.type : 'Autre', pts); st.rooms.push(r); N.push(r); if (m.length === 1 && Math.abs(M.area(pts) / m[0].p.area - 1) > .08) N.off.push(`${r.name} (${nb(m[0].p.area, 1)} m² écrits, ${nb(M.area(pts), 1)} tracés)`); } return N;
   }
   const all = () => busy(async () => {
-    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L);
+    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L, await notes());
     if (!N.length) return App.toast(st.rooms.length && L.length ? 'Toutes les pièces reconnues sont déjà tracées.' : 'Aucune pièce fermée reconnue. Vérifiez l’échelle, essayez « Toucher une pièce », ou tracez-les avec « Forme libre ».');
-    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. Comparez avec l’image : touchez une pièce pour la nommer ou corriger ses murs.`, {undo: true});
+    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. ${N.off.length ? `À vérifier : ${N.off.slice(0, 3).join(', ')}.` : 'Comparez avec l’image : touchez une pièce pour corriger son nom ou ses murs.'}`, {undo: true});
   });
   const tap = p => busy(async () => {
     const st = App.st, b = st.bg, R = await reading(); if (st !== App.st || !b) return; if (!R) return lost(); const x = (p[0] - b.x) / R.cm, y = (p[1] - b.y) / R.cm, P = TRACE.roomAt(R, x, y); if (!P) return App.toast('Pas de pièce fermée à cet endroit. Tracez-la avec « Pièce » ou « Forme libre ».');
-    const N = create([P]); if (!N.length) return App.toast('Cette pièce est déjà tracée, ou chevauche sa voisine.'); Plan.setTool(null); App.sel = {t: 'room', id: N[0].id}; App.commit(); App.openInsp(); App.toast(`« ${N[0].name} » créée, ${nb(M.area(N[0].pts), 1)} m². Vérifiez ses murs et donnez-lui un nom.`, {undo: true});
+    const N = create([P], await notes()); if (!N.length) return App.toast('Cette pièce est déjà tracée, ou chevauche sa voisine.'); Plan.setTool(null); App.sel = {t: 'room', id: N[0].id}; App.commit(); App.openInsp(); App.toast(`« ${N[0].name} » créée, ${nb(M.area(N[0].pts), 1)} m². Vérifiez ses murs et donnez-lui un nom.`, {undo: true});
   });
   const lost = () => App.toast('L’image du plan n’est plus dans ce navigateur. Réimportez-la avec « Remplacer ».');
 
@@ -148,7 +187,7 @@ const Scan = (() => {
     const b = App.st.bg; if (b && $('bgp').hidden) return panel(true); if (b) return panel(false); ask();
   }
   function ask() {
-    UI.open(`<h2>Partir d’un plan existant</h2><p>Photo d’un plan papier, capture d’écran, image ou PDF. Vous le cadrez, vous donnez une cote, et les pièces se tracent dessus.</p><div class="acts wrap">${coarse.matches ? '<button class="btn pri" id="cam">Prendre une photo</button>' : ''}<button class="btn${coarse.matches ? '' : ' pri'}" id="fil">Choisir un fichier</button><button class="btn" id="dno">Annuler</button></div><p class="mute">Pour une photo nette : posez le plan à plat, sans ombre, et cadrez-le en entier. Rien n’est envoyé, tout reste sur votre appareil.</p>`);
+    UI.open(`<h2>Partir d’un plan existant</h2><p>Photo d’un plan papier, capture d’écran, image ou PDF. Les cotes écrites sont lues automatiquement et les pièces se tracent à la bonne taille. Sans cote lisible, une seule mesure suffit.</p><div class="acts wrap">${coarse.matches ? '<button class="btn pri" id="cam">Prendre une photo</button>' : ''}<button class="btn${coarse.matches ? '' : ' pri'}" id="fil">Choisir un fichier</button><button class="btn" id="dno">Annuler</button></div><p class="mute">Pour une photo nette : posez le plan à plat, sans ombre, et cadrez-le en entier. Rien n’est envoyé, tout reste sur votre appareil.</p>`);
     if ($('cam')) $('cam').onclick = () => App.pick('image/*', take, true); $('fil').onclick = () => App.pick('image/*,application/pdf,.pdf', take); $('dno').onclick = stop;
   }
   const act = {

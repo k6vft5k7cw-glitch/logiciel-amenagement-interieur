@@ -18,7 +18,7 @@ Ouvrir `index.html` dans un navigateur, ou `npm start` puis http://localhost:808
 ## Fonctions
 
 - **Plan** : pièces de toute forme (rectangle, L, T, U, pan coupé, tracé libre, angles ajoutés à la demande), murs et angles déplaçables, portes et fenêtres, outil « Diviser », cloisons libres, sélection multiple, copier-coller, cotes, mesure, aimantation aux murs et aux meubles, annulation.
-- **Plan existant** : photo (appareil du téléphone), image ou PDF, recadré et redressé, mis à l'échelle avec une cote, affiché sous le plan. Les pièces fermées sont reconnues toutes ensemble ou une par une, puis se corrigent comme les autres. Portes et fenêtres restent à placer.
+- **Plan existant** : photo (appareil du téléphone), image ou PDF, recadré et redressé. Les cotes, surfaces et noms écrits sont lus sur l'appareil (Tesseract) : l'échelle s'en déduit, sinon une mesure suffit. Les pièces fermées sont reconnues, nommées et ajustées aux cotes, toutes ensemble ou une par une, puis se corrigent comme les autres. Portes et fenêtres restent à placer.
 - **Contrôles** : chevauchements, meuble qui traverse un mur ou gêne une porte, hauteur sous plafond, pièces superposées, fenêtre masquée.
 - **Ameublement automatique** selon le type de pièce, sans doubler ce qui est déjà posé.
 - **3D** : volumes aux dimensions du plan, meubles déplaçables, visite à hauteur d'œil, ambiance jour ou soir.
@@ -48,7 +48,7 @@ Garde-fous : un prix qui varie de plus de moitié attend d'être confirmé au pa
 | `js/catalog.js` | Bibliothèque générique et revêtements |
 | `js/model.js` | Géométrie, contrôles, placement, chiffrage |
 | `js/import.js` | Lecture des catalogues CSV |
-| `js/trace.js`, `js/scan.js` | Plan importé : redressement et reconnaissance des pièces ; écrans |
+| `js/trace.js`, `js/cotes.js`, `js/scan.js` | Plan importé : redressement et reconnaissance des pièces ; lecture des cotes et échelle ; écrans |
 | `js/feeds.js`, `scripts/catalogues.mjs` | Catalogues mis à jour chaque semaine |
 | `js/xlsx.js` | Lecture des fichiers Excel |
 | `js/kit.js` | Matières, mobilier 3D, vignettes et vues de dessus |
