@@ -126,10 +126,10 @@ const shops = [['IKEA','ikea.com/fr'],['Leroy Merlin','leroymerlin.fr'],['Castor
 ['La Redoute','laredoute.fr'],['Conforama','conforama.fr'],['BUT','but.fr'],['Lapeyre','lapeyre.fr'],['Darty','darty.com'],['Boulanger','boulanger.com']];
 /* Mobilier proposé par type de pièce */
 const sets = {
- 'Séjour':['canape3','tapis160','tablebasse','meubletv','tv','fauteuil','table4','chaise','chaise','chaise','chaise','biblio','lampadaire','plante'],
- 'Chambre':['lit160','chevet','chevet','armoire3','commode','lampadaire'],
+ 'Séjour':['canape3','tapis160','tablebasse','meubletv','tv','fauteuil','table4','chaise','chaise','chaise','chaise','biblio','lampadaire','plante','tableau','suspension','rideaux'],
+ 'Chambre':['lit160','chevet','chevet','armoire3','commode','plante','tapis160','lampe','lampe','tableau','rideaux'],
  'Cuisine':['evier','lavev','bas60','plaque','bastiroir','frigo','haut60','haut80','table4','chaise','chaise','chaise','chaise'],
- 'Salle de bain':['douche','vasque60','wc','miroir','sechesv'],
+ 'Salle de bain':['douche','vasque60','wc','miroir','sechesv','plante'],
  'WC':['wcs','lavemains'],
  'Bureau':['bureau','fauteuilb','biblio','caisson','lampadaire','plante'],
  'Entrée':['chaussures','miroir','console'],

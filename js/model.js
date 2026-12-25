@@ -162,10 +162,19 @@ function findSpot(st, p, room, strict = false) {     // strict : renonce plutôt
   const ok = q => fits(q, room) && !mates.some(m => clash(q, m)) && !(q.z < 200 && zones.some(z => overlap(poly(q, 1), z)));
   const C = centroid(room.pts), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const find = (...k) => mates.filter(m => k.includes(m.p.k));
+  /* objets qui accompagnent un autre meuble ou une fenêtre */
+  const on = (m, x = {}) => ({...it, x: m.x, y: m.y, r: m.r, ...x}), taken = k => m => !mates.some(o => o.p.k === k && Math.hypot(o.x - m.x, o.y - m.y) < 30);
+  if (p.k === 'pendant') { const m = find('table', 'roundtable', 'island').filter(m => m.h > 60).find(taken('pendant')); if (m) return on(m); if (strict) return null; }
+  if (p.id === 'lampe') { const m = mates.filter(m => m.p.id === 'chevet').find(taken('smalllamp')); if (m) return on(m, {z: m.h}); if (strict) return null; }
+  if (p.k === 'curtain') for (const e of edges(room)) for (const {o, t} of edgeOpenings(st, room, e.i)) {
+    if (!['window', 'bay'].includes(o.p.k) || o.p.w < 100) continue; const w = Math.min(o.p.w + 50, e.len), c = clamp(t + o.p.w / 2, w / 2, e.len - w / 2);
+    const q = {...it, w, r: (Math.atan2(e.u[1], e.u[0]) * 180 / Math.PI + 360) % 360, x: e.a[0] + e.u[0] * c + e.n[0] * (p.d / 2 + 1), y: e.a[1] + e.u[1] * c + e.n[1] * (p.d / 2 + 1), h: Math.min(p.h, room.h - 4)}; if (taken('curtain')(q)) return q;
+  }
+  if (p.k === 'curtain' && strict) return null;
   if (p.k === 'rug') {
     const s = find('sofa', 'corner', 'bed')[0], q = {...it, x: C[0], y: C[1]};
-    if (s) { const a = rad(s.r), d = s.d / 2 + p.d / 2 - 20; q.x = s.x - Math.sin(a) * d; q.y = s.y + Math.cos(a) * d; q.r = s.r; }
-    if (fits(q, room)) return q;
+    if (s) { const a = rad(s.r), d = s.p.k === 'bed' ? s.d / 2 - p.d / 2 + 45 : s.d / 2 + p.d / 2 - 20; q.x = s.x - Math.sin(a) * d; q.y = s.y + Math.cos(a) * d; q.r = s.r; }
+    if (fits(q, room)) return q; if (strict) return null;
   }
   if (p.k === 'armchair' && p.c === 'Salon') {                                   // de part et d'autre de la table basse
     const s = find('sofa', 'corner')[0], l = find('table', 'roundtable').find(m => m.h < 60);
@@ -207,6 +216,7 @@ function findSpot(st, p, room, strict = false) {     // strict : renonce plutôt
       const kits = mates.filter(kit).length ? mates.filter(kit) : mates.filter(m => ['Cuisine', 'Électroménager'].includes(m.p.c));
       const stand = p.k === 'tv' && mates.find(m => m.p.id === 'meubletv'), bed = find('bed')[0], sofa = find('sofa', 'corner')[0], bas = find('basin')[0];
       if (p.id === 'chevet' && bed) c += dist(q, bed);
+      else if (p.id === 'tableau' && (sofa || bed)) c += dist(q, sofa || bed);
       else if (p.k === 'mirror' && bas) c += dist(q, bas);
       else if (stand) c += dist(q, stand);
       else if ((p.k === 'tv' || p.id === 'meubletv') && sofa) c += Math.abs((((q.r - sofa.r) % 360) + 360) % 360 - 180) * 3 + Math.abs((q.x - sofa.x) * Math.cos(rad(sofa.r)) + (q.y - sofa.y) * Math.sin(rad(sofa.r)));
@@ -291,7 +301,7 @@ function template(k) {
   if (k === 't2') {
     const s = add('Séjour', 'Séjour', 0, 0, 560, 400), c = add('Cuisine', 'Cuisine', 0, 412, 330, 260), e = add('Entrée', 'Entrée', 342, 412, 218, 260);
     const b = add('Chambre', 'Chambre', 572, 0, 340, 400), d = add('Salle de bain', 'Salle de bain', 572, 412, 340, 260);
-    b.wall = 'rose'; b.floor = 'parquet'; s.floor = 'parquet'; c.floor = 'carrg'; d.wall = 'faience'; d.floor = 'carrb';
+    b.wall = 'bleu'; b.floor = 'parquet'; s.wall = 'lin'; e.wall = 'terracotta'; e.floor = 'parquet'; s.floor = 'parquet'; c.floor = 'carrg'; d.wall = 'faience'; d.floor = 'carrb';
     op('baie', s, 0, 230); op('porte', s, 1, 300, {out: 1}); op('passage', s, 2, 60); op('passage', s, 2, 320);
     op('fenetre', c, 2, 100); op('entree', e, 2, 60); op('porte73', e, 1, 150, {out: 1}); op('fenetre', b, 0, 110); op('fenetre60', d, 1, 140);
     st.rooms.forEach(r => furnish(st, r));

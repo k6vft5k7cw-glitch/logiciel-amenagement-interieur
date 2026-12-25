@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Atelier d'aménagement</title>
-<meta name="claude:search" content="Logiciel d'aménagement intérieur en français. On dessine les pièces en 2D, on place meubles, portes et fenêtres, on visualise en 3D et le prix se calcule en direct : fournitures, pose, TVA, remises. On importe les catalogues fournisseurs en CSV. Interface prune, corail et blanc. Autres noms : planificateur d'intérieur, plan d'appartement, room planner, devis de rénovation.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<meta name="claude:search" content="Logiciel d'aménagement intérieur en français. On dessine les pièces en 2D, on place meubles, portes et fenêtres, on visualise en 3D et le prix se calcule en direct : fournitures, pose, TVA, remises. On importe les catalogues fournisseurs en CSV. Plan texturé, meubles rendus en 3D, interface claire à panneaux flottants. Autres noms : planificateur d'intérieur, plan d'appartement, room planner, devis de rénovation.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -23,13 +23,13 @@
   <aside id="lib" aria-label="Bibliothèque">
     <div class="libhead">
       <div class="row"><input id="q" type="search" placeholder="Meuble, référence…" aria-label="Rechercher dans la bibliothèque"><button class="close" data-act="closelib" aria-label="Fermer">×</button></div>
-      <div class="row two"><select id="fcat" aria-label="Catégorie"></select><select id="fsup" aria-label="Fournisseur"></select></div>
+      <div id="chips" class="chips" aria-label="Catégories"></div><select id="fcat" hidden aria-label="Catégorie"></select><select id="fsup" aria-label="Fournisseur"></select>
     </div>
     <div id="cards"></div>
   </aside>
   <section id="stage">
     <svg id="plan" tabindex="0" aria-label="Plan de l'aménagement"></svg>
-    <div id="view3d"><p id="load3d">Chargement de la 3D…</p></div>
+    <div id="view3d"><p id="load3d">Mise en lumière de votre intérieur…</p></div>
     <div class="tools" id="tools">
       <button data-act="openlib" class="mob">Ajouter</button>
       <button data-tool="room" class="p2">Pièce</button><button data-tool="poly" class="p2">Pièce libre</button><button data-tool="measure" class="p2">Mesurer</button>
@@ -48,6 +48,6 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file" hidden>
 <script src="js/catalog.js"></script><script src="js/model.js"></script><script src="js/import.js"></script>
-<script src="js/symbols.js"></script><script src="js/plan.js"></script><script src="js/view3d.js"></script><script src="js/panels.js"></script><script src="js/app.js"></script>
+<script src="js/kit.js"></script><script src="js/symbols.js"></script><script src="js/plan.js"></script><script src="js/view3d.js"></script><script src="js/panels.js"></script><script src="js/app.js"></script>
 </body>
 </html>

@@ -28,6 +28,7 @@ Les prix produits sont stockés TTC à 20 %, la pose en HT. Changer le taux de T
 | `js/catalog.js` | Bibliothèque générique et revêtements |
 | `js/model.js` | Géométrie, contrôles, placement, chiffrage |
 | `js/import.js` | Lecture des catalogues CSV |
+| `js/kit.js` | Matières, mobilier 3D, vignettes et vues de dessus |
 | `js/symbols.js`, `js/plan.js` | Dessin et édition 2D |
 | `js/view3d.js` | Vue 3D (three.js, dans `vendor/`) |
 | `js/panels.js`, `js/app.js` | Interface, historique, enregistrement |

@@ -13,42 +13,54 @@ const Plan = (() => {
   function opening(st, o, sel) {
     const R = st.rooms.find(r => r.id === o.room), e = M.edge(R, o.edge), T = M.T, w = o.p.w, x = e.a[0] + e.u[0] * o.t, y = e.a[1] + e.u[1] * o.t, a = Math.atan2(e.u[1], e.u[0]) * 180 / Math.PI;
     let s = `<rect x="0" y="${-T - .5}" width="${w}" height="${T + 1}" class="hole"/>`;
-    if (o.p.k === 'window' || o.p.k === 'bay') s += `<rect x="0" y="${-T}" width="${w}" height="${T}" class="glass"/><path d="M0 ${-T / 2}H${w}" class="ol"/>` + (o.p.k === 'bay' ? `<path d="M${w / 2} ${-T}V0" class="ol"/>` : '');
-    else if (o.p.k === 'slide') s += `<rect x="${-w * .85}" y="1" width="${w}" height="4" class="leafd"/>`;
+    if (o.p.k === 'window' || o.p.k === 'bay') s += `<rect x="0" y="${-T + 2}" width="${w}" height="${T - 4}" class="glass"/><path d="M0 ${-T / 2}H${w}${o.p.k === 'bay' ? `M${w / 2} ${-T}V0` : ''}" class="ol"/>`;
+    else if (o.p.k === 'slide') s += `<rect x="${-w * .85}" y="1" width="${w}" height="4.5" rx="1" class="leafd"/>`;
     else if (o.p.k === 'door') {
-      const h = o.flip ? w : 0, d = o.out ? -1 : 1, y0 = o.out ? -T : 0;
-      s += `<path d="M${h} ${y0}V${y0 + d * w}A${w} ${w} 0 0 ${(o.flip ? 1 : 0) ^ (o.out ? 1 : 0) ? 1 : 0} ${w - h} ${y0}" class="swing"/><path d="M${h} ${y0}V${y0 + d * w}" class="leafd2"/>`;
+      const h = o.flip ? w : 0, d = o.out ? -1 : 1, y0 = o.out ? -T : 0, arc = (o.flip ? 1 : 0) ^ (o.out ? 1 : 0);
+      s += `<path d="M${h} ${y0}V${y0 + d * w}A${w} ${w} 0 0 ${arc ? 1 : 0} ${w - h} ${y0}Z" class="swing"/><rect x="${h ? h - 4.5 : 0}" y="${d > 0 ? y0 : y0 - w}" width="4.5" height="${w}" rx="1" class="leafd"/>`;
     }
     return `<g data-o="${o.id}" transform="translate(${x} ${y}) rotate(${a})" class="op${sel ? ' sel' : ''}">${s}<rect x="0" y="${-T - 8}" width="${w}" height="${T + 16}" class="hit"/></g>`;
   }
 
+  /* Calques persistants : seul ce qui change est réécrit, pour rester fluide et ne pas recharger les images. */
+  svg.innerHTML = '<defs></defs><rect class="bgr"/><g><g></g><g></g><g></g></g>';
+  const [Ld, Lg, root] = svg.children, [Lr, Li, Lo] = root.children, was = new Map(), nodes = new Map(), NS = 'http://www.w3.org/2000/svg';
+  const put = (el, h) => { if (was.get(el) !== h) { was.set(el, h); el.innerHTML = h; } };
+  let again = 0; const later = () => { cancelAnimationFrame(again); again = requestAnimationFrame(render); };
+  const FLAT = new Set(['wallcab', 'hood']);                    // au-dessus du plan de travail : tracé en pointillé
+
+  function items(st, sel, bad) {
+    const order = i => i.p.k === 'rug' ? -1 : i.p.k === 'pendant' ? 999 : i.z + i.h / 1000, L = st.items.slice().sort((a, b) => order(a) - order(b)), seen = new Set();
+    L.forEach((i, n) => {
+      seen.add(i.id); let g = nodes.get(i.id); if (!g) { g = document.createElementNS(NS, 'g'); g.dataset.i = i.id; nodes.set(i.id, g); }
+      if (Li.children[n] !== g) Li.insertBefore(g, Li.children[n] || null);
+      const pic = FLAT.has(i.p.k) ? null : Kit.pic(i, 'top', later), sh = i.p.k === 'pendant' ? .8 : 1;
+      put(g, (pic ? `<image href="${pic.url}" x="${-i.w / 2 - pic.pad}" y="${-i.d / 2 - pic.pad}" width="${i.w + 2 * pic.pad}" height="${i.d + 2 * pic.pad}" preserveAspectRatio="none" opacity="${sh}"/>` : `<g class="sy${FLAT.has(i.p.k) ? ' up' : ''}"${i.col ? ` style="fill:${esc(i.col)}"` : ''}>${SYM(i.p.k, i.w, i.d)}</g>`) + `<rect x="${-i.w / 2 - 2}" y="${-Math.max(i.d, 14) / 2 - 2}" width="${i.w + 4}" height="${Math.max(i.d, 14) + 4}" rx="4" class="hit"/>`);
+      g.setAttribute('transform', `translate(${i.x} ${i.y}) rotate(${i.r})`); g.setAttribute('class', `it${bad.has(i.id) ? ' bad' : ''}${sel?.id === i.id ? ' sel' : ''}`);
+    });
+    for (const [id, g] of nodes) if (!seen.has(id)) { g.remove(); nodes.delete(id); was.delete(g); }
+  }
+
   function render() {
-    const st = App.st, sel = App.sel, k = 1 / V.s, b = svg.getBoundingClientRect(), g = V.s > .5 ? 50 : 100, bad = new Set(App.warns.flatMap(w => w.ids));
-    let h = `<style>
-      .wall{fill:none;stroke:var(--wall);stroke-width:${M.T * 2};stroke-linejoin:miter}.fl{fill:var(--floor)}.fl.sel{fill:light-dark(#ffeee7,#40232f)}
-      .it>g{fill:var(--obj);stroke:var(--objl);stroke-width:1.4;stroke-linejoin:round}.it .dk{fill:var(--objl)}.it .rug{fill:var(--side);stroke:var(--line)}.it .leaf{fill:#6f9464;stroke:#3f5f38}
-      .it.bad>g{stroke:#e07b00;stroke-width:2.6}.it.sel>g{stroke:var(--acc);stroke-width:2.6}.it,.op{cursor:move}
-      .hole{fill:var(--floor)}.glass{fill:light-dark(#cfe6f5,#35566b)}.ol,.swing,.leafd2{fill:none;stroke:var(--objl);stroke-width:1.3}.leafd2{stroke-width:3.5}.leafd{fill:var(--objl)}.swing{stroke-dasharray:4 3}.op.sel .glass,.op.sel .hole{fill:var(--acc)}.op.sel path{stroke:var(--acc)}.hit{fill:transparent}
-      text{fill:var(--ink);font-family:inherit;stroke:none;pointer-events:none}.rn{font-weight:700}.mu{fill:var(--mute)}.dim{fill:var(--accink);font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
-      .hd{fill:var(--bg);stroke:var(--acc);stroke-width:${2 * k};cursor:grab}.hw{fill:var(--acc);cursor:grab}.guide{stroke:var(--acc);stroke-width:${1.2 * k};stroke-dasharray:${5 * k};fill:none}.draft{fill:#e8472b22;stroke:var(--acc);stroke-width:${2 * k}}
-    </style><defs><pattern id="gr" width="${g * V.s}" height="${g * V.s}" patternUnits="userSpaceOnUse" x="${V.x}" y="${V.y}"><path d="M${g * V.s} 0H0V${g * V.s}" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern></defs>
-    <rect width="${b.width}" height="${b.height}" fill="url(#gr)"/><g transform="translate(${V.x} ${V.y}) scale(${V.s})">`;
-    for (const r of st.rooms) h += `<path d="${path(r.pts)}" class="wall"/>`;
-    for (const r of st.rooms) h += `<path d="${path(r.pts)}" class="fl${sel?.id === r.id ? ' sel' : ''}" data-r="${r.id}"/>`;
-    for (const o of st.openings) h += opening(st, o, sel?.id === o.id);
-    const order = i => i.p.k === 'rug' ? -1 : i.z + i.h / 1000;
-    for (const i of st.items.slice().sort((a, b) => order(a) - order(b)))
-      h += `<g data-i="${i.id}" class="it${bad.has(i.id) ? ' bad' : ''}${sel?.id === i.id ? ' sel' : ''}" transform="translate(${i.x} ${i.y}) rotate(${i.r})"><g${i.col ? ` style="fill:${esc(i.col)}"` : ''}>${SYM(i.p.k, i.w, i.d)}</g><rect x="${-i.w / 2}" y="${-Math.max(i.d, 14) / 2}" width="${i.w}" height="${Math.max(i.d, 14)}" class="hit"/></g>`;
+    const st = App.st, sel = App.sel, k = 1 / V.s, b = svg.getBoundingClientRect(), g = V.s > .5 ? 50 : 100; if (!b.width) return;
+    const fl = [...new Set(st.rooms.map(r => r.floor))].map(M.finish).filter(Boolean);
+    put(Ld, `<pattern id="gr" width="100" height="100" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" class="dot"/></pattern>` + fl.map(f => { const o = Kit.floorCanvas(f), s = o.size * 100; return `<pattern id="fl-${f.id}" width="${s}" height="${s}" patternUnits="userSpaceOnUse"><image href="${o.url}" width="${s + .5}" height="${s + .5}" preserveAspectRatio="none"/></pattern>`; }).join('') + st.rooms.map(r => `<clipPath id="cp-${r.id}"><path d="${path(r.pts)}"/></clipPath>`).join(''));
+    const gp = Ld.querySelector('#gr'), gs = g * V.s; gp.setAttribute('width', gs); gp.setAttribute('height', gs); gp.setAttribute('x', V.x % gs); gp.setAttribute('y', V.y % gs);
+    Lg.setAttribute('width', b.width); Lg.setAttribute('height', b.height); Lg.setAttribute('fill', 'url(#gr)'); root.setAttribute('transform', `translate(${V.x} ${V.y}) scale(${V.s})`);
+    put(Lr, `<g class="wsh">${st.rooms.map(r => `<path d="${path(r.pts)}" stroke-width="${M.T * 2 + 26}"/><path d="${path(r.pts)}" stroke-width="${M.T * 2 + 14}"/>`).join('')}</g>` + st.rooms.map(r => `<path d="${path(r.pts)}" class="wall" stroke-width="${M.T * 2}"/>`).join('')
+      + st.rooms.map(r => `<path d="${path(r.pts)}" class="fl" data-r="${r.id}"${M.finish(r.floor) ? ` style="fill:url(#fl-${r.floor})"` : ''}/><g clip-path="url(#cp-${r.id})" class="ish">${[44, 26, 12].map(w => `<path d="${path(r.pts)}" stroke-width="${w}"/>`).join('')}</g>${sel?.id === r.id ? `<path d="${path(r.pts)}" class="rsel"/>` : ''}`).join('') + st.openings.map(o => opening(st, o, sel?.id === o.id)).join(''));
+    items(st, sel, new Set(App.warns.flatMap(w => w.ids)));
+
+    let h = '';
     for (const r of st.rooms) {
-      const xs = r.pts.map(p => p[0]), w = (Math.max(...xs) - Math.min(...xs)) * V.s; if (w < 60) continue;
-      const [cx, cy] = M.centroid(r.pts), halo = 'paint-order:stroke;stroke:var(--floor);stroke-width:5px';
-      h += `<g style="${halo}">` + text(cx, cy - 8 * k, r.name, 14, 'rn').replace('<text', `<text style="${halo}"`) + text(cx, cy + 9 * k, M.area(r.pts).toFixed(1).replace('.', ',') + ' m²', 13, 'mu').replace('<text', `<text style="${halo}"`) + '</g>';
+      const xs = r.pts.map(p => p[0]), w = (Math.max(...xs) - Math.min(...xs)) * V.s; if (w < 70) continue;
+      const [cx] = M.centroid(r.pts), cy = Math.max(...r.pts.map(p => p[1])) - 24 * k, sm = w < 190, a = M.area(r.pts).toFixed(1).replace('.', ',') + ' m²', tw = sm ? Math.max(r.name.length * 7.4, 46) + 18 : r.name.length * 8 + a.length * 6.6 + 34;
+      h += `<g class="tagr" transform="translate(${cx} ${cy - (sm ? 6 * k : 0)}) scale(${k})"><rect x="${-tw / 2}" y="${sm ? -19 : -14}" width="${tw}" height="${sm ? 38 : 28}" rx="${sm ? 12 : 14}"/>` + (sm ? `<text y="-7" class="rn">${esc(r.name)}</text><text y="9" class="mu">${a}</text>` : `<text x="${-tw / 2 + 13}" style="text-anchor:start" class="rn">${esc(r.name)}</text><text x="${tw / 2 - 13}" style="text-anchor:end" class="mu">${a}</text>`) + '</g>';
     }
     const R = sel?.t === 'room' && st.rooms.find(r => r.id === sel.id);
     if (R) for (const e of M.edges(R)) {
-      const a = Math.atan2(e.u[1], e.u[0]) * 180 / Math.PI, mx = (e.a[0] + e.b[0]) / 2, my = (e.a[1] + e.b[1]) / 2, off = -(M.T + 13 * k);
-      h += text(mx + e.n[0] * off, my + e.n[1] * off, m(e.len) + ' m', 13, 'dim', upright(a));
-      h += `<rect data-h="w${e.i}" x="${-16 * k}" y="${-4 * k}" width="${32 * k}" height="${8 * k}" rx="${4 * k}" class="hw" transform="translate(${mx} ${my}) rotate(${a})"/>`;
+      const a = Math.atan2(e.u[1], e.u[0]) * 180 / Math.PI, mx = (e.a[0] + e.b[0]) / 2, my = (e.a[1] + e.b[1]) / 2, off = -(M.T + 16 * k);
+      h += chip(mx + e.n[0] * off, my + e.n[1] * off, m(e.len) + ' m', upright(a)) + `<rect data-h="w${e.i}" x="${-18 * k}" y="${-4.5 * k}" width="${36 * k}" height="${9 * k}" rx="${4.5 * k}" class="hw" transform="translate(${mx} ${my}) rotate(${a})"/>`;
     }
     if (R) R.pts.forEach((p, i) => { h += `<circle data-h="v${i}" cx="${p[0]}" cy="${p[1]}" r="${8 * k}" class="hd"/>`; });
     const it = sel?.t === 'item' && st.items.find(i => i.id === sel.id);
@@ -59,18 +71,19 @@ const Plan = (() => {
         for (const e of M.edges(room)) { const den = dx * e.n[0] + dy * e.n[1]; if (den > -.01) continue; const t = -((it.x - e.a[0]) * e.n[0] + (it.y - e.a[1]) * e.n[1]) / den, along = (it.x + dx * t - e.a[0]) * e.u[0] + (it.y + dy * t - e.a[1]) * e.u[1]; if (t > 0 && along >= 0 && along <= e.len) best = Math.min(best, t); }
         const L = best - half; if (!Number.isFinite(L) || L < 3) continue;
         const A = [it.x + dx * half, it.y + dy * half], B = [it.x + dx * best, it.y + dy * best];
-        h += `<path d="M${A.join(' ')}L${B.join(' ')}" class="guide"/>` + (L * V.s > 26 ? text((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, Math.round(L), 13, 'dim') : '');
+        h += `<path d="M${A.join(' ')}L${B.join(' ')}" class="guide"/>` + (L * V.s > 44 ? chip((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, Math.round(L) + ' cm') : '');
       }
       h += `<circle data-h="rot" cx="${it.x - Math.sin(a) * q}" cy="${it.y + Math.cos(a) * q}" r="${9 * k}" class="hd"/>`;
     }
     if (draft) {
-      if (draft.pts) h += `<path d="M${[...draft.pts, draft.cur].map(p => p.join(' ')).join('L')}" class="draft"/>` + draft.pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${6 * k}" class="hd"/>`).join('') + (draft.pts.length ? text(draft.cur[0], draft.cur[1] - 18 * k, m(Math.hypot(draft.cur[0] - draft.pts.at(-1)[0], draft.cur[1] - draft.pts.at(-1)[1])) + ' m', 14, 'dim') : '');
-      else { const [a, c] = [draft.a, draft.b]; h += `<rect x="${Math.min(a[0], c[0])}" y="${Math.min(a[1], c[1])}" width="${Math.abs(a[0] - c[0])}" height="${Math.abs(a[1] - c[1])}" class="draft"/>` + text((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, `${m(Math.abs(a[0] - c[0]))} × ${m(Math.abs(a[1] - c[1]))} m`, 15, 'dim'); }
+      if (draft.pts) h += `<path d="M${[...draft.pts, draft.cur].map(p => p.join(' ')).join('L')}" class="draft"/>` + draft.pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${6 * k}" class="hd"/>`).join('') + (draft.pts.length ? chip(draft.cur[0], draft.cur[1] - 22 * k, m(Math.hypot(draft.cur[0] - draft.pts.at(-1)[0], draft.cur[1] - draft.pts.at(-1)[1])) + ' m') : '');
+      else { const [a, c] = [draft.a, draft.b]; h += `<rect x="${Math.min(a[0], c[0])}" y="${Math.min(a[1], c[1])}" width="${Math.abs(a[0] - c[0])}" height="${Math.abs(a[1] - c[1])}" class="draft"/>` + chip((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, `${m(Math.abs(a[0] - c[0]))} × ${m(Math.abs(a[1] - c[1]))} m`); }
     }
-    if (measure) h += `<path d="M${measure[0].join(' ')}L${measure[1].join(' ')}" class="guide" style="stroke-width:${2 * k}"/>` + text((measure[0][0] + measure[1][0]) / 2, (measure[0][1] + measure[1][1]) / 2 - 12 * k, m(Math.hypot(measure[0][0] - measure[1][0], measure[0][1] - measure[1][1])) + ' m', 15, 'dim');
-    if (!st.rooms.length && !draft) h += text((b.width / 2 - V.x) / V.s, (b.height / 2 - V.y) / V.s, 'Choisissez « Pièce » puis tracez un rectangle', 16, 'mu');
-    svg.innerHTML = h + '</g>';
+    if (measure) h += `<path d="M${measure[0].join(' ')}L${measure[1].join(' ')}" class="guide" style="stroke-width:2.5"/>` + chip((measure[0][0] + measure[1][0]) / 2, (measure[0][1] + measure[1][1]) / 2, m(Math.hypot(measure[0][0] - measure[1][0], measure[0][1] - measure[1][1])) + ' m');
+    if (!st.rooms.length && !draft) h += text((b.width / 2 - V.x) / V.s, (b.height / 2 - V.y) / V.s, 'Choisissez « Pièce » puis tracez un rectangle', 17);
+    put(Lo, h);
   }
+  function chip(x, y, t, a = 0) { const w = t.length * 7.2 + 14; return `<g class="chip" transform="translate(${x} ${y}) rotate(${a}) scale(${1 / V.s})"><rect x="${-w / 2}" y="-11" width="${w}" height="22" rx="11"/><text>${esc(t)}</text></g>`; }
 
   const bounds = st => { const p = [...st.rooms.flatMap(r => r.pts), ...st.items.map(i => [i.x, i.y])]; if (!p.length) return [0, 0, 600, 400]; const x = p.map(q => q[0]), y = p.map(q => q[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
   function fit() {

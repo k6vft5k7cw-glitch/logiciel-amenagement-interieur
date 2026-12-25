@@ -2,7 +2,7 @@
 const App = (() => {
   const {$, eur, esc} = UI, main = $('main'), KEY = 'atelier.p.';
   const A = {st: null, sel: null, lib: [], tot: null, warns: [], space: false};
-  let hist = [], pos = 0, tab = 'plan', raf = 0, tt;
+  let hist = [], pos = 0, tab = 'v3d', raf = 0, tt;
   const mem = {}, LS = {get(k) { try { return localStorage.getItem(k) ?? mem[k] ?? null; } catch { return mem[k] ?? null; } }, set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); return true; } catch { return false; } }, del(k) { delete mem[k]; try { localStorage.removeItem(k); } catch {} }, keys() { try { return [...new Set([...Object.keys(localStorage), ...Object.keys(mem)])]; } catch { return Object.keys(mem); } }};
   /* La bibliothèque importée peut dépasser la limite de localStorage : IndexedDB */
   const DB = {o: null, open() { return this.o ??= new Promise((ok, ko) => { const r = indexedDB.open('atelier', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); },
@@ -29,7 +29,7 @@ const App = (() => {
   A.select = (t, id, quiet) => { A.sel = t ? {t, id} : null; if (tab === 'plan') Plan.render(); else View3D.outline(); UI.inspector(); if (!quiet && t) A.openInsp(); if (!t) $('insp').classList.remove('open'); };
   A.openInsp = () => { $('lib').classList.remove('open'); if (A.sel) $('insp').classList.add('open'); };
   A.closeMenus = () => { $('menu').hidden = true; };
-  A.open = st => { A.st = st; A.sel = null; hist = []; pos = 0; hist.push(JSON.stringify(st)); save(); draw(); UI.cards(); $('insp').classList.remove('open'); Plan.fit(); View3D.fit(); };
+  A.open = st => { A.st = st; A.sel = null; hist = []; pos = 0; hist.push(JSON.stringify(st)); save(); draw(); UI.cards(); $('insp').classList.remove('open'); fitted = tab === 'plan'; Plan.fit(); View3D.refit(); };
   A.addRoom = pts => { const n = A.st.rooms.length + 1, r = M.newRoom(`Pièce ${n}`, 'Autre', pts); A.st.rooms.push(r); A.sel = {t: 'room', id: r.id}; A.commit(); A.openInsp(); };
   A.addProduct = (id, at) => {
     const p = UI.all().find(q => q.id === id), st = A.st; if (!p) return; if (!st.rooms.length) return A.toast('Dessinez d’abord une pièce avec l’outil « Pièce ».');
@@ -49,7 +49,7 @@ const App = (() => {
   A.addLib = L => { const r = IMP.merge(A.lib, L); A.lib = r.lib; saveLib(); UI.filters(); UI.cards(); draw(); return r; };
   A.swap = (i, p) => { const open = !!p.open; i.p = M.snap(p); delete i.price; delete i.g; if (open) M.fixOpenings(A.st); else Object.assign(i, {w: p.w, d: p.d, h: p.h, z: p.z || 0}, M.fits({...i, w: p.w, d: p.d}, M.roomAt(A.st, i.x, i.y) || {pts: []}) ? {} : (q => ({x: q.x, y: q.y, r: q.r}))(M.magnet(A.st, {...i, w: p.w, d: p.d}, 40))); };
 
-  function setTab(t) { tab = t; main.dataset.tab = t; document.querySelectorAll('[data-tab]').forEach(b => { if (b !== main) b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }); $('lib').classList.remove('open'); t === 'v3d' ? View3D.show() : View3D.hide(); draw(); }
+  let fitted; function setTab(t) { tab = t; if (t === 'plan' && !fitted) { fitted = 1; setTimeout(Plan.fit); } main.dataset.tab = t; document.querySelectorAll('[data-tab]').forEach(b => { if (b !== main) b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }); $('lib').classList.remove('open'); LS.set('atelier.tab', t); t === 'v3d' ? View3D.show() : View3D.hide(); draw(); }
   function rotate() { const o = A.obj(); if (A.sel?.t !== 'item') return; o.r = (Math.round(o.r / 90) * 90 + 90) % 360; A.commit(); }
   function dup() { const o = A.obj(); if (A.sel?.t !== 'item') return; const r = M.rad(o.r), n = {...M.snap(o), id: M.uid(), x: Math.round(o.x + Math.cos(r) * o.w), y: Math.round(o.y + Math.sin(r) * o.w)}; if (!M.roomAt(A.st, n.x, n.y)) { n.x = Math.round(o.x - Math.cos(r) * o.w); n.y = Math.round(o.y - Math.sin(r) * o.w); } A.st.items.push(n); A.sel = {t: 'item', id: n.id}; A.commit(); }
   function del() {
@@ -97,6 +97,7 @@ const App = (() => {
     const b = e.target.closest('button,[data-add]'); if (!e.target.closest('#menu,#proj')) A.closeMenus(); if (!b) return; const D = b.dataset;
     if (b.id === 'proj') return menu(); if (b.id === 'undo') return travel(-1); if (b.id === 'redo') return travel(1); if (b.id === 'total') return setTab('budget');
     if (b.id === 'warn') { const w = A.warns[0], id = w.ids[0]; if (A.warns.length > 1) { A.select(null); $('insp').classList.add('open'); return; } A.select('item', id); return A.toast(w.t); }
+    if (D.cat != null) { $('fcat').value = D.cat; $('q').value = ''; UI.filters(); UI.cards(); $('cards').scrollTop = 0; return; }
     if (D.act) { A.closeMenus(); return ACT[D.act]?.(b); } if (D.tab && b.closest('nav')) return setTab(D.tab); if (D.tool) return Plan.setTool(D.tool); if (D.add) return A.addProduct(D.add);
     if (D.room) return A.select('room', D.room); if (D.item) return A.select('item', D.item);
     if (D.swap) { A.swap(A.obj(), UI.all().find(p => p.id === D.swap)); return A.commit(); }
@@ -135,7 +136,7 @@ const App = (() => {
 
   A.start = async () => {
     let s = null; try { s = M.sane(JSON.parse(LS.get(KEY + LS.get('atelier.last')))); } catch {}
-    A.st = s || M.template('t2'); compute(); hist = [JSON.stringify(A.st)]; UI.filters(); setTab('plan'); UI.cards(); Plan.fit(); save();
+    A.st = s || M.template('t2'); compute(); hist = [JSON.stringify(A.st)]; UI.filters(); setTab(['plan', 'v3d', 'budget', 'four'].includes(LS.get('atelier.tab')) ? LS.get('atelier.tab') : 'v3d'); UI.cards(); Plan.fit(); save();
     new ResizeObserver(() => { if (tab === 'plan') Plan.render(); }).observe($('stage'));
     try { const l = await DB.run('readonly', q => q.get('lib')); if (Array.isArray(l) && l.length) { A.lib = l; UI.filters(); UI.cards(); draw(); } } catch {}
   };
