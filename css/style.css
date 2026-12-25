@@ -141,4 +141,4 @@ header{flex-wrap:wrap;padding:6px 10px;row-gap:2px}nav{order:9;width:100%;margin
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{body,html{height:auto;overflow:visible;display:block}body>*{display:none!important}body>#print{display:block!important}}
 @media(max-width:600px){header{gap:2px}.proj{flex:1 1 0;max-width:none}.undo button{width:38px}.total i{display:none}.total small{grid-column:1/3}.tools button{padding:0 13px;font-size:14px}}
-@media(max-width:900px){.hero{aspect-ratio:auto;height:150px}}
+@media(max-width:900px){.hero{aspect-ratio:auto;height:150px;grid-template-rows:100%}}
