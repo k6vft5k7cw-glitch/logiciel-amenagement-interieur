@@ -341,6 +341,32 @@ function setLength(room, i, len) {                              // pousse le res
   for (const k of n > 3 ? [(i + 1) % n, (i + 2) % n] : [(i + 1) % n]) { pts[k][0] += e.u[0] * d; pts[k][1] += e.u[1] * d; }
   return validRoom(pts) ? pts : null;
 }
+/* Formes prêtes à l'emploi, inscrites dans l'encombrement de la pièce ; turn : quarts de tour */
+const SHAPES = {
+  rect: ['Rectangle', [[0, 0], [1, 0], [1, 1], [0, 1]]],
+  L: ['En L', [[0, 0], [1, 0], [1, .55], [.55, .55], [.55, 1], [0, 1]]],
+  T: ['En T', [[0, 0], [1, 0], [1, .5], [.7, .5], [.7, 1], [.3, 1], [.3, .5], [0, .5]]],
+  U: ['En U', [[0, 0], [.33, 0], [.33, .5], [.67, .5], [.67, 0], [1, 0], [1, 1], [0, 1]]],
+  cut: ['Pan coupé', [[0, 0], [.7, 0], [1, .3], [1, 1], [0, 1]]],
+  bay: ['Avancée', [[0, .25], [.25, .25], [.35, 0], [.65, 0], [.75, .25], [1, .25], [1, 1], [0, 1]]],
+};
+function shape(room, k, turn = 0) {
+  const xs = room.pts.map(p => p[0]), ys = room.pts.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
+  let u = SHAPES[k][1]; for (let i = 0; i < turn % 4; i++) u = u.map(([a, b]) => [1 - b, a]);
+  return orient(u.map(([a, b]) => [Math.round(x + a * w), Math.round(y + b * h)]));
+}
+/* Change le contour ; chaque ouverture rejoint le mur le plus proche */
+function reshape(st, room, pts) {
+  if (!validRoom(pts)) return false;
+  const mine = st.openings.filter(o => o.room === room.id).map(o => { const e = edge(room, o.edge), m = o.t + o.p.w / 2; return [o, e.a[0] + e.u[0] * m, e.a[1] + e.u[1] * m]; });
+  room.pts = pts;
+  for (const [o, x, y] of mine) {
+    let best = null;
+    for (const e of edges(room)) { if (e.len < o.p.w) continue; const t = clamp((x - e.a[0]) * e.u[0] + (y - e.a[1]) * e.u[1], o.p.w / 2, e.len - o.p.w / 2), d = Math.hypot(e.a[0] + e.u[0] * t - x, e.a[1] + e.u[1] * t - y); if (!best || d < best.d - .01) best = {d, i: e.i, t: t - o.p.w / 2}; }
+    if (best) { o.edge = best.i; o.t = best.t; }
+  }
+  fixOpenings(st); return true;
+}
 /* Vérifie un fichier projet avant ouverture */
 function sane(o) {
   if (!o || !Array.isArray(o.rooms) || !Array.isArray(o.items) || !Array.isArray(o.openings)) return null;
@@ -363,6 +389,6 @@ function sane(o) {
   fixOpenings(st); return st;
 }
 const api = {T, r2, uid, rad, clamp, area, orient, edge, edges, perimeter, inside, validRoom, centroid, roomAt, edgeOpenings, doorZone, takeoff, poly, overlap, clash, fits, warnings, newItem, newOpening, snap, isFree, magnet, findSpot,
-  unitPrice, finish, lines, totals, settings, rect, newRoom, blank, get, furnish, template, splitEdge, removeCorner, fixOpenings, moveWall, setLength, sane};
+  unitPrice, finish, lines, totals, settings, rect, newRoom, blank, get, furnish, template, splitEdge, removeCorner, fixOpenings, moveWall, setLength, SHAPES, shape, reshape, sane};
 if (typeof module !== 'undefined') module.exports = api; else root.M = api;
 })(this);

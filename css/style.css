@@ -142,3 +142,7 @@ header{flex-wrap:wrap;padding:6px 10px;row-gap:2px}nav{order:9;width:100%;margin
 @media print{body,html{height:auto;overflow:visible;display:block}body>*{display:none!important}body>#print{display:block!important}}
 @media(max-width:600px){header{gap:2px}.proj{flex:1 1 0;max-width:none}.undo button{width:38px}.total i{display:none}.total small{grid-column:1/3}.tools button{padding:0 13px;font-size:14px}}
 @media(max-width:900px){.hero{aspect-ratio:auto;height:150px;grid-template-rows:100%}}
+.shapes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.shapes button{background:var(--soft);border-radius:14px;padding:12px 4px 9px;font-size:13px;font-weight:600}.shapes svg{display:block;width:44px;height:34px;margin:0 auto 6px;fill:light-dark(#fff,#4a3d55);stroke-width:2}.shapes .on{background:light-dark(#231a2c,#f3edf5);color:light-dark(#fff,#231a2c)}.shapes .on svg{fill:none}
+#plan .plus{cursor:pointer}#plan .plus circle:not(.hit),#plan .plus rect{fill:#fff;stroke:var(--acc);stroke-width:2}#plan .plus path{stroke:var(--acc);stroke-width:2.4;stroke-linecap:round}#plan .plus.rm rect{fill:var(--fill);stroke:none}#plan .plus.rm text{fill:#fff;font-size:13px;font-weight:600}
+#hint{pointer-events:none}
+#toast{width:max-content;border-radius:22px;text-align:center}

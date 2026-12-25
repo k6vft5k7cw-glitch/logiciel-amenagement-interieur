@@ -72,3 +72,10 @@ test('fichier projet : identifiants et prix douteux écartés', () => {
   const s = M.template('sdb'); s.items[0].id = '"><img>'; s.items[1].price = 'x'; const n = s.items.length, o = M.sane(JSON.parse(JSON.stringify(s)));
   A.equal(o.items.length, n - 1); A.ok(!('price' in o.items[0]));
 });
+test('formes : valides dans les 4 sens, ouvertures conservées', () => {
+  for (const k of Object.keys(M.SHAPES)) for (let q = 0; q < 4; q++) {
+    const s = one(), r = s.rooms[0]; s.openings.push(M.newOpening(M.get('porte'), r.id, 2, 40), M.newOpening(M.get('fenetre60'), r.id, 0, 150));
+    A.ok(M.reshape(s, r, M.shape(r, k, q)), k + q); A.equal(r.pts.length, M.SHAPES[k][1].length); A.equal(s.openings.length, 2, k + q);
+  }
+  const s = one(), r = s.rooms[0]; M.reshape(s, r, M.shape(r, 'L')); A.ok(Math.abs(M.area(r.pts) - 12 * (1 - .45 * .45)) < .1);
+});

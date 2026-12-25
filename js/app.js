@@ -83,6 +83,7 @@ const App = (() => {
     gamme(b) { A.st.set.g = +b.dataset.v; A.commit(); UI.cards(); }, tier(b) { const o = A.obj(); o.g = +b.dataset.v; delete o.price; A.commit(); }, col(b) { const o = A.obj(); b.dataset.v ? o.col = b.dataset.v : delete o.col; A.commit(); },
     rot: rotate, dup, del, flip() { const o = A.obj(); o.flip = o.flip ? 0 : 1; A.commit(); }, out() { const o = A.obj(); o.out = o.out ? 0 : 1; A.commit(); },
     furnish() { const r = A.obj(); if (!CAT.sets[r.type].length) return A.toast('Choisissez d’abord le type de la pièce (séjour, chambre, cuisine…).'); const n = A.st.items.length, miss = M.furnish(A.st, r); A.commit(); A.toast(`${A.st.items.length - n} éléments placés${miss.length ? `. Sans place : ${[...new Set(miss)].join(', ')}` : ''}`); },
+    shape(b) { const o = A.obj(), k = b.dataset.v, turn = o.shape === k ? ((o.turn || 0) + 1) % 4 : 0; if (M.reshape(A.st, o, M.shape(o, k, turn))) { o.shape = k; o.turn = turn; A.commit(); } else A.toast('La pièce est trop petite pour cette forme.'); },
     empty() { const r = A.obj(); A.st.items = A.st.items.filter(i => !M.inside([i.x, i.y], r.pts)); A.commit(); },
     real: () => UI.product(A.obj()), newprod: () => UI.product(), import: () => pick('.csv,.tsv,.txt', importFile),
     model: () => saveFile('modele-catalogue.csv', IMP.toCSV([['Référence', 'Nom', 'Fournisseur', 'Catégorie', 'Prix TTC', 'Largeur (cm)', 'Profondeur (cm)', 'Hauteur (cm)', 'Lien'], ['EX-001', 'Exemple : canapé 3 places', 'Mon fournisseur', 'Salon', 899.9, 215, 92, 85, 'https://']]), 'text/csv'),

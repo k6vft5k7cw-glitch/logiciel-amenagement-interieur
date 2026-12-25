@@ -62,9 +62,11 @@ const UI = (() => {
       h += `<h2>${esc(o.name)}</h2><p class="price">${eur(App.tot.rooms[o.id])}</p><p class="mute">${nb(q.floor, 2)} m² au sol, ${nb(q.walls)} m² de murs, ${nb(q.skirt)} m de plinthes, ${nb(q.volume)} m³</p>
       <div class="acts"><button class="btn pri" data-act="furnish">Meubler automatiquement</button></div>
       <div class="g2">${field('r-name', 'Nom', o.name, 'type="text"')}<label for="r-type">Type<select id="r-type">${CAT.types.map(t => opt(t, t, o.type)).join('')}</select></label></div>
+      <h3>Forme de la pièce</h3><div class="shapes">${Object.entries(M.SHAPES).map(([k, [n, u]]) => `<button data-act="shape" data-v="${k}" class="${o.shape === k ? 'on' : ''}"><svg viewBox="-2 -2 40 32"><path d="M${u.map(([a, b]) => a * 36 + ' ' + b * 28).join('L')}Z"/></svg>${n}</button>`).join('')}</div>
+      <p class="mute" style="margin-top:8px">Appuyez de nouveau sur une forme pour la faire tourner. Sur le plan, le « + » d’un mur ajoute un angle, autant de fois que vous voulez.</p>
       <h3>Revêtements</h3>${F('floor', 'floor', 'Sol')}${F('wall', 'wall', 'Murs')}${F('ceil', 'ceil', 'Plafond')}${F('skirt', 'skirt', 'Plinthes')}
       <h3>Dimensions (cm)</h3><div class="wl">${field('r-h', 'Hauteur', o.h)}${M.edges(o).map(e => field('r-len' + e.i, `Mur ${e.i + 1}`, Math.round(e.len))).join('')}</div>
-      <p class="mute" style="margin-top:8px">Double-cliquez un mur pour y créer un angle, un angle pour le retirer.</p>
+      <p class="mute" style="margin-top:8px">Touchez un angle sur le plan pour le déplacer ou le retirer.</p>
       <div class="acts"><button class="btn" data-act="empty">Vider la pièce</button><button class="btn del" data-act="del">Supprimer</button></div>`;
     } else {
       const p = o.p, open = App.sel.t === 'opening', pu = M.unitPrice(st, o), ind = o.price == null && p.src === 'ind', url = IMP.link(p.url), sim = similar(o);

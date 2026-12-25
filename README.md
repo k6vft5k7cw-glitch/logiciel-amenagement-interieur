@@ -8,7 +8,7 @@ Ouvrir `index.html` dans un navigateur, ou `npm start` puis http://localhost:808
 
 ## Fonctions
 
-- **Plan** : pièces rectangulaires ou libres, murs et angles déplaçables, portes et fenêtres, cotes, mesure, aimantation aux murs et aux meubles, annulation.
+- **Plan** : pièces de toute forme (rectangle, L, T, U, pan coupé, tracé libre, angles ajoutés à la demande), murs et angles déplaçables, portes et fenêtres, cotes, mesure, aimantation aux murs et aux meubles, annulation.
 - **Contrôles** : chevauchements, meuble qui traverse un mur ou gêne une porte, hauteur sous plafond.
 - **Ameublement automatique** selon le type de pièce.
 - **3D** : volumes aux dimensions du plan, meubles déplaçables.

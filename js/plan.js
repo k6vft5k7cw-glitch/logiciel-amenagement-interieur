@@ -1,7 +1,7 @@
 /* Éditeur 2D : rendu SVG et interactions souris / tactile. App (app.js) fournit état, sélection et historique. */
 const Plan = (() => {
   const svg = document.getElementById('plan'), V = {s: .9, x: 60, y: 60}, ptr = new Map();
-  let drag = null, tool = null, draft = null, pinch = null, measure = null;
+  let drag = null, tool = null, draft = null, pinch = null, measure = null, corner = null;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const m = v => (v / 100).toFixed(2).replace('.', ',');
   const world = e => { const b = svg.getBoundingClientRect(); return [(e.clientX - b.left - V.x) / V.s, (e.clientY - b.top - V.y) / V.s]; };
@@ -61,8 +61,10 @@ const Plan = (() => {
     if (R) for (const e of M.edges(R)) {
       const a = Math.atan2(e.u[1], e.u[0]) * 180 / Math.PI, mx = (e.a[0] + e.b[0]) / 2, my = (e.a[1] + e.b[1]) / 2, off = -(M.T + 16 * k);
       h += chip(mx + e.n[0] * off, my + e.n[1] * off, m(e.len) + ' m', upright(a)) + `<rect data-h="w${e.i}" x="${-18 * k}" y="${-4.5 * k}" width="${36 * k}" height="${9 * k}" rx="${4.5 * k}" class="hw" transform="translate(${mx} ${my}) rotate(${a})"/>`;
+      if (e.len * V.s > 110) h += `<g data-h="a${e.i}" class="plus" transform="translate(${mx + e.u[0] * 40 * k} ${my + e.u[1] * 40 * k}) scale(${k})"><circle r="17" class="hit"/><circle r="10"/><path d="M-4.5 0H4.5M0 -4.5V4.5"/></g>`;
     }
     if (R) R.pts.forEach((p, i) => { h += `<circle data-h="v${i}" cx="${p[0]}" cy="${p[1]}" r="${8 * k}" class="hd"/>`; });
+    if (R && corner?.room === R.id && corner.n === R.pts.length && R.pts.length > 3 && corner.i < R.pts.length) { const p = R.pts[corner.i]; h += `<g data-h="x${corner.i}" class="plus rm" transform="translate(${p[0]} ${p[1] - 34 * k}) scale(${k})"><rect x="-62" y="-16" width="124" height="32" rx="16"/><text>Retirer l’angle</text></g>`; }
     const it = sel?.t === 'item' && st.items.find(i => i.id === sel.id);
     if (it) {
       const a = M.rad(it.r), q = it.d / 2 + 26 * k, room = M.roomAt(st, it.x, it.y);
@@ -91,7 +93,7 @@ const Plan = (() => {
     V.s = M.clamp(Math.min((b.width - pad * 2) / (X - x), (b.height - pad * 2 - 30) / (Y - y)), .1, 3); V.x = (b.width - (x + X) * V.s) / 2; V.y = (b.height + 30 - (y + Y) * V.s) / 2; render();
   }
   function zoom(f, cx, cy) { const b = svg.getBoundingClientRect(); cx ??= b.width / 2; cy ??= b.height / 2; const s = M.clamp(V.s * f, .08, 6); f = s / V.s; V.x = cx - (cx - V.x) * f; V.y = cy - (cy - V.y) * f; V.s = s; render(); }
-  const HINTS = {room: 'Tracez un rectangle : la pièce s’aligne sur ses voisines.', poly: 'Cliquez chaque angle, puis revenez au premier pour fermer. Échap annule.', measure: 'Glissez entre deux points pour mesurer.'};
+  const HINTS = {room: 'Tracez un rectangle : la pièce s’aligne sur ses voisines.', poly: 'Touchez chaque angle, autant que vous voulez, puis revenez au premier pour fermer. Échap annule.', measure: 'Glissez entre deux points pour mesurer.'};
   function setTool(t) { tool = t === tool ? null : t; draft = measure = null; document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === tool)); document.getElementById('hint').textContent = HINTS[tool] || ''; svg.style.cursor = tool ? 'crosshair' : ''; render(); }
 
   /* Accroche une coordonnée aux murs des autres pièces (alignement ou cloison mitoyenne) puis à la grille */
@@ -120,7 +122,7 @@ const Plan = (() => {
 
   svg.addEventListener('pointerdown', e => {
     svg.focus({preventScroll: true}); App.closeMenus(); svg.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]);
-    if (ptr.size === 2) { if (drag?.moved) App.commit(); drag = null; if (!draft?.pts) draft = null; const [a, b] = [...ptr.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; return; }
+    if (ptr.size === 2) { if (drag?.moved || drag?.added) App.commit(); drag = null; if (!draft?.pts) draft = null; const [a, b] = [...ptr.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; return; }
     const w = world(e), d = {sx: e.clientX, sy: e.clientY, w, x: V.x, y: V.y}, el = e.target.closest?.('[data-h],[data-i],[data-o],[data-r]'), D = el?.dataset || {};
     const pan = e.button === 1 || e.button === 2 || App.space;
     if (!pan && tool === 'room') { const a = snapXY(w); draft = {a, b: a}; drag = {...d, k: 'room'}; return; }
@@ -128,6 +130,9 @@ const Plan = (() => {
     if (!pan && tool === 'poly') { drag = {...d, k: 'poly'}; return; }
     const st = App.st; drag = {...d, k: 'pan', room: D.r};
     if (pan) return;
+    if (D.h?.[0] === 'x') { drag = null; const i = +D.h.slice(1); corner = null; delete App.obj().shape; M.removeCorner(st, App.obj(), i) ? App.commit() : App.toast('Cet angle ne peut pas être retiré.'); return; }
+    if (D.h?.[0] === 'a') { const o = App.obj(), i = +D.h.slice(1); M.splitEdge(st, o, i, M.edge(o, i).len / 2); corner = {room: o.id, i: i + 1, n: o.pts.length}; delete o.shape; Object.assign(drag, {k: 'vertex', added: true, i: i + 1, o, pts: o.pts.map(p => p.slice())}); App.live(); return; }
+    if (D.h?.[0] !== 'v') corner = null;
     if (D.h) { drag.k = D.h[0] === 'v' ? 'vertex' : D.h === 'rot' ? 'rot' : 'wall'; drag.i = +D.h.slice(1); drag.o = App.obj(); drag.pts = drag.o.pts?.map(p => p.slice()); }
     else if (D.i) { App.select('item', D.i, true); drag.k = 'item'; drag.o = App.obj(); drag.off = [w[0] - drag.o.x, w[1] - drag.o.y]; }
     else if (D.o) { App.select('opening', D.o, true); drag.k = 'opening'; drag.o = App.obj(); }
@@ -162,12 +167,13 @@ const Plan = (() => {
       if (f && draft.pts.length > 2 && Math.hypot(q[0] - f[0], q[1] - f[1]) < 18 / V.s) { const pts = M.orient(draft.pts); if (M.validRoom(pts)) { setTool(null); App.addRoom(pts); } else App.toast('Les murs se croisent : recommencez le tracé.'), draft = null, render(); return; }
       draft.pts.push(q); draft.cur = q; return render();
     }
+    if (d.k === 'vertex' && !d.moved) { corner = {room: d.o.id, i: d.i, n: d.o.pts.length}; if (d.added) { App.commit(); App.toast('Angle ajouté : faites-le glisser pour changer la forme.'); } else render(); return; }
     if (d.moved && !['pan', 'poly', 'measure'].includes(d.k)) { if (['vertex', 'wall'].includes(d.k)) M.fixOpenings(App.st); App.commit(); }
     else if (!d.moved && d.k === 'pan') d.room ? App.select('room', d.room) : App.select(null);
     else if (!d.moved) App.openInsp();
   };
   svg.addEventListener('pointerup', up);
-  svg.addEventListener('pointercancel', e => { if (drag?.moved && !['pan', 'room', 'poly', 'measure'].includes(drag.k)) App.commit(); ptr.delete(e.pointerId); drag = pinch = null; });
+  svg.addEventListener('pointercancel', e => { if ((drag?.moved || drag?.added) && !['pan', 'room', 'poly', 'measure'].includes(drag.k)) App.commit(); ptr.delete(e.pointerId); drag = pinch = null; });
   svg.addEventListener('contextmenu', e => e.preventDefault());
   svg.addEventListener('wheel', e => { e.preventDefault(); const b = svg.getBoundingClientRect(); if (!e.ctrlKey && e.shiftKey) { V.x -= e.deltaY; return render(); } zoom(Math.exp(-M.clamp(e.deltaY, -120, 120) * (e.ctrlKey ? .01 : .0018)), e.clientX - b.left, e.clientY - b.top); }, {passive: false});
   svg.addEventListener('dblclick', e => { const w = world(e), R = App.sel?.t === 'room' && App.obj(); if (!R) return; const v = R.pts.findIndex(p => Math.hypot(p[0] - w[0], p[1] - w[1]) < 14 / V.s); if (v >= 0) { M.removeCorner(App.st, R, v) ? App.commit() : App.toast('Cet angle ne peut pas être retiré.'); return; } for (const g of M.edges(R)) { const x = w[0] - g.a[0], y = w[1] - g.a[1], t = x * g.u[0] + y * g.u[1]; if (Math.abs(x * g.n[0] + y * g.n[1]) < 14 / V.s && t > 15 && t < g.len - 15) { M.splitEdge(App.st, R, g.i, t); return App.commit(); } } });
