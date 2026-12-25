@@ -152,7 +152,7 @@ const sets = {
  'Studio':['evier','plaque','frigo','hotte','lit140','canape2','meubletv','tv','table2','chaise','chaise','tablebasse','armoire2','suspension','lampadaire','tableau','rideaux','plante'],
  'Chambre':['lit160','chevet','chevet','armoire3','commode','plante','tapis160','lampe','lampe','tableau','rideaux'],
  'Cuisine':['evier','lavev','bas60','plaque','bastiroir','frigo','hotte','haut60','haut80','table4','chaise','chaise','chaise','chaise'],
- 'Salle de bain':['douche','vasque60','wc','miroir','sechesv','plante'],
+ 'Salle de bain':['douche','vasque60','wc','miroir','sechesv'],
  'WC':['wcs','lavemains'],
  'Bureau':['bureau','fauteuilb','biblio','caisson','lampadaire','plante'],
  'Entrée':['chaussures','miroir','console'],

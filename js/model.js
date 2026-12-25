@@ -680,7 +680,7 @@ function template(k) {
   const st = blank({studio: 'Studio 25 m²', t2: 'Appartement T2', cuisine: 'Cuisine', sdb: 'Salle de bain', vide: 'Nouveau projet'}[k]);
   const add = (n, t, ...r) => { const R = newRoom(n, t, rect(...r)); st.rooms.push(R); return R; };
   const op = (id, R, e, t, x) => st.openings.push({...newOpening(get(id), R.id, e, t), ...x});
-  st.set.budget = {t2: 40000, studio: 20000, cuisine: 15000, sdb: 12000}[k] || 25000;
+  st.set.budget = {t2: 40000, studio: 22000, cuisine: 15000, sdb: 12000}[k] || 25000;
   if (k === 't2') {
     const s = add('Séjour', 'Séjour', 0, 0, 560, 400), c = add('Cuisine', 'Cuisine', 0, 412, 330, 260), e = add('Entrée', 'Entrée', 342, 412, 218, 260);
     const b = add('Chambre', 'Chambre', 572, 0, 340, 400), d = add('Salle de bain', 'Salle de bain', 572, 412, 340, 260);
