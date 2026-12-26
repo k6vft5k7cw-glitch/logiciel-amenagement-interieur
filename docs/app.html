@@ -232,6 +232,7 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
 @media(max-width:900px),(max-height:500px){#bgp{top:auto;bottom:12px;left:12px;right:12px;width:auto;max-width:460px;grid-template-columns:1fr 1fr;gap:6px 8px}#bgp>*{grid-column:1/-1}#bgp>.btn{grid-column:auto;font-size:14px;padding:0 8px}#stage:has(#bgp:not([hidden])) .zoom,#stage:has(#bgp:not([hidden])) #hint,#stage:has(#bgp:not([hidden])) #warn{display:none}#stage:has(#quick:not([hidden])) #bgp{display:none}}
 @media(max-width:600px){.acts .sp{display:none}}
 .board .got{stroke:#12824c;stroke-linecap:round}.board circle.got{fill:#12824c;stroke:none}
+.flist{display:grid;gap:8px;margin:12px 0}.flist>div{display:flex;align-items:center;gap:10px;justify-content:space-between}.flist label{display:flex;align-items:center;gap:12px;margin:0;flex:1;min-width:0;min-height:44px;overflow-wrap:anywhere}.flist input{width:22px;height:22px;flex:none}.flist select{width:auto;max-width:46%}
 </style>
 </head>
 <body>
@@ -258,6 +259,7 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
     <div id="view3d"><p id="load3d">Mise en lumière de votre intérieur…</p></div>
     <div class="tools" id="tools">
       <button data-act="openlib" class="mob">Ajouter</button>
+      <button data-act="furnall" class="p2" title="Meubler les pièces automatiquement"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 9V6a2 2 0 012-2h8a2 2 0 012 2v3M2.5 9.5a1.5 1.5 0 013 0V12h9V9.5a1.5 1.5 0 013 0V15h-15zM4.5 15v2M15.5 15v2"/></svg><span>Meubler</span></button>
       <button data-tool="room" class="p2" title="Tracer une pièce rectangulaire"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3z"/></svg><span>Pièce</span></button>
       <button data-act="scan" class="p2" title="Importer un plan : photo, image ou PDF"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.5V4.5a1.5 1.5 0 011.5-1.5h2.5M13.5 3H16a1.5 1.5 0 011.5 1.5v2M17.5 13.5v2A1.5 1.5 0 0116 17h-2.5M6.5 17H4a1.5 1.5 0 01-1.5-1.5v-2M6.5 7h7v6h-7z"/></svg><span>Photo, PDF</span></button>
       <button data-tool="poly" class="p2" title="Tracer une pièce angle par angle"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16V7l6-4 8 5v8z"/></svg><span>Forme libre</span></button>
@@ -3214,7 +3216,7 @@ const Scan = (() => {
   const all = () => busy(async () => {
     const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L, await notes(), R);
     if (!N.length) return App.toast(st.rooms.length && L.length ? 'Toutes les pièces reconnues sont déjà tracées.' : 'Aucune pièce fermée reconnue. Vérifiez l’échelle, essayez « Toucher une pièce », ou tracez-les avec « Forme libre ».');
-    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. ${N.off.length ? `À vérifier : ${N.off.slice(0, 3).join(', ')}.` : 'Comparez avec l’image : touchez une pièce pour corriger son nom ou ses murs.'}`, {undo: true});
+    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. ${N.off.length ? `À vérifier : ${N.off.slice(0, 3).join(', ')}.` : 'Comparez avec l’image, puis touchez « Meubler » en haut.'}`, {undo: true});
   });
   const tap = p => busy(async () => {
     const st = App.st, b = st.bg, R = await reading(); if (st !== App.st || !b) return; if (!R) return lost(); const x = (p[0] - b.x) / R.cm, y = (p[1] - b.y) / R.cm, P = TRACE.roomAt(R, x, y); if (!P) return App.toast('Pas de pièce fermée à cet endroit. Tracez-la avec « Pièce » ou « Forme libre ».');
@@ -3565,6 +3567,18 @@ const App = (() => {
     gamme(b) { A.st.set.g = +b.dataset.v; A.commit(); UI.cards(); }, tier(b) { const o = A.obj(); o.g = +b.dataset.v; delete o.price; A.commit(); }, col(b) { for (const o of A.objs()) b.dataset.v ? o.col = b.dataset.v : delete o.col; A.commit(); }, cpy: copyItems,
     help: UI.help, clearq() { $('q').value = ''; UI.cards(); $('q').focus(); }, dims: UI.templates, fin(b) { A.obj()[b.dataset.use] = A.takeFinish(b.dataset.v); A.commit(); },
     rot: rotate, dup, del, flip() { const o = A.obj(); o.flip = o.flip ? 0 : 1; A.commit(); }, out() { const o = A.obj(); o.out = o.out ? 0 : 1; A.commit(); },
+    /* toutes les pièces d'un coup : choix des pièces et de leur type */
+    furnall() {
+      const R = A.st.rooms, {esc, nb, $} = UI; if (!R.length) return A.toast('Tracez d’abord une pièce, ou importez un plan avec « Photo, PDF ».');
+      const full = r => A.st.items.some(i => M.inside([i.x, i.y], r.pts)), one = A.sel?.t === 'room' && A.sel.id;
+      UI.open(`<h2>Meubler les pièces</h2><p class="mute">Vérifiez l’usage de chaque pièce. Vous pourrez ensuite déplacer, changer ou retirer chaque meuble.</p><form id="ff"><div class="flist">${R.map((r, i) => { const on = one ? r.id === one : CAT.sets[r.type].length && !full(r); return `<div><label><input type="checkbox" data-r="${i}"${on ? ' checked' : ''}><span>${esc(r.name)}<br><span class="mute">${nb(M.area(r.pts), 1)} m²${full(r) ? ', déjà meublée' : ''}</span></span></label><select data-t="${i}" aria-label="Usage de ${esc(r.name)}">${CAT.types.map(t => `<option${t === r.type ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`; }).join('')}</div>${A.st.openings.length ? '' : '<p class="note">Ce plan n’a pas encore de porte ni de fenêtre. Placez-les avant de meubler, pour que rien ne les bloque.</p>'}<p class="err" role="alert" id="fe"></p><div class="acts"><button type="button" class="btn" id="dno">Annuler</button><button class="btn pri" id="dok">Meubler</button></div></form>`);
+      const box = i => $('ff').querySelector(`[data-r="${i}"]`), sel = i => $('ff').querySelector(`[data-t="${i}"]`); $('ff').onchange = e => { const i = e.target.dataset.t; if (i != null) box(i).checked = CAT.sets[e.target.value].length > 0; $('fe').textContent = ''; }; $('dno').onclick = UI.close;
+      $('ff').onsubmit = async e => {
+        e.preventDefault(); const L = R.map((r, i) => [r, box(i).checked, sel(i).value]).filter(x => x[1]); if (!L.length) { $('fe').textContent = 'Cochez au moins une pièce.'; return; } const bad = L.find(x => !CAT.sets[x[2]].length); if (bad) { $('fe').textContent = `Choisissez l’usage de « ${bad[0].name} ».`; return; }
+        const st = A.st, n = st.items.length, miss = []; $('dok').disabled = $('dno').disabled = true; for (const [k, [r, , t]] of L.entries()) { $('dok').textContent = `${k + 1} sur ${L.length}…`; await new Promise(ok => setTimeout(ok, 20)); if (A.st !== st) return; r.type = t; if (M.furnish(st, r).length) miss.push(r.name); }
+        UI.close(); A.select(null); A.commit(); const add = st.items.length - n; A.toast(`${add} ${add > 1 ? 'meubles placés' : 'meuble placé'}.${miss.length ? ` Tout n’a pas tenu dans : ${miss.slice(0, 3).join(', ')}.` : ''} Touchez un meuble pour le changer.`, {undo: true});
+      };
+    },
     furnish() { const r = A.obj(); if (!CAT.sets[r.type].length) return A.toast('Choisissez d’abord le type de la pièce (séjour, chambre, cuisine…).'); const n = A.st.items.length, miss = [...new Set(M.furnish(A.st, r))], add = A.st.items.length - n; if (!add) return A.toast(miss.length ? `Plus de place pour : ${miss.join(', ')}.` : 'Cette pièce est déjà meublée.'); A.commit(); A.toast(`${add} ${add > 1 ? 'éléments placés' : 'élément placé'}${miss.length ? `. Sans place : ${miss.join(', ')}` : ''}`, {undo: true}); },
     redo() { const r = A.obj(); if (!CAT.sets[r.type].length) return A.toast('Choisissez d’abord le type de la pièce (séjour, chambre, cuisine…).'); M.furnish(A.st, r, {redo: true}); A.commit(); A.toast('Implantation refaite', {undo: true}); },
     shape(b) { const o = A.obj(), k = b.dataset.v, turn = o.shape === k ? ((o.turn || 0) + 1) % 4 : 0; if (M.reshape(A.st, o, M.shape(o, k, turn))) { o.shape = k; o.turn = turn; A.commit(); } else A.toast('La pièce est trop petite pour cette forme.'); },
