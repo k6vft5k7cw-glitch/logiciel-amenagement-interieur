@@ -23,6 +23,18 @@ const App = (() => {
     } catch { A.toast('La bibliothèque n’a pas pu être enregistrée dans ce navigateur : elle sera perdue à la fermeture.'); }
   };
   addEventListener('storage', e => { if (e.key === 'atelier.lib') readLib(); });
+  /* Images des plans importés, une par import, jamais modifiées ensuite : {d: adresse de données, t: date} sous « img:<id> » */
+  const pics = new Map(), IMG = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+  A.images = {
+    async put(id, d) { pics.set(id, d); try { await DB.run('readwrite', q => q.put({d, t: Date.now()}, 'img:' + id)); return true; } catch { return false; } },
+    async get(id) { if (pics.has(id)) return pics.get(id); try { const v = await DB.run('readonly', q => q.get('img:' + id)); if (IMG.test(v?.d)) { pics.set(id, v.d); return v.d; } } catch {} return null; },
+    /* Efface celles qu'aucun projet ne cite plus depuis une semaine */
+    async sweep() { try { const K = await DB.run('readonly', q => q.getAllKeys()), all = A.projects().map(p => p.text || '').join(); for (const k of K) if (/^img:/.test(k) && !all.includes(`"${k.slice(4)}"`)) { const v = await DB.run('readonly', q => q.get(k)); if (!(Date.now() - v?.t < 7 * 864e5)) await DB.run('readwrite', q => q.delete(k)); } } catch {} },
+  };
+  /* Projet prêt à exporter : l'image du plan voyage avec lui */
+  const pack = async o => { const d = o?.bg?.id && await A.images.get(o.bg.id); return d ? {...o, image: d} : o; };
+  /* Projet reçu : l'image prend un nouvel identifiant, pour ne jamais en remplacer une autre */
+  const unpack = async (o, s) => { if (!s?.bg) return; const has = await A.images.get(s.bg.id); if (typeof o.image === 'string' && o.image.length < 3e7 && IMG.test(o.image)) { if (has !== o.image) { s.bg.id = M.uid(); await A.images.put(s.bg.id, o.image); } } else if (!has) delete s.bg; };
   const today = () => new Date().toLocaleDateString('fr-FR');
 
   A.today = today;
@@ -62,7 +74,8 @@ const App = (() => {
     $('undo').disabled = pos < 1; $('redo').disabled = pos >= hist.length - 1;
     const n = A.warns.length; $('warn').hidden = !n; $('warn').textContent = n > 1 ? `${n} points à vérifier` : '1 point à vérifier';
   }
-  function draw() { if (undoAt != null && hist[pos] !== undoAt) hush(); compute(); head(); if (tab === 'plan') Plan.render(); if (tab === 'v3d') View3D.refresh(); if (tab === 'budget') keep('budget', UI.budget); if (tab === 'four') keep('four', UI.suppliers); UI.inspector(); A.quick(); $('empty').hidden = tab !== 'plan' || A.st.rooms.length > 0; }
+  function draw() { if (undoAt != null && hist[pos] !== undoAt) hush(); compute(); head(); if (tab === 'plan') Plan.render(); if (tab === 'v3d') View3D.refresh(); if (tab === 'budget') keep('budget', UI.budget); if (tab === 'four') keep('four', UI.suppliers); UI.inspector(); A.quick(); $('empty').hidden = tab !== 'plan' || A.st.rooms.length > 0 || !!A.st.bg; Scan.panel(); }
+  A.redraw = () => draw();
   function keep(id, f) { const s = $(id).scrollTop, a = document.activeElement?.id; f(); $(id).scrollTop = s; if (a && $(id).contains($(a))) $(a).focus({preventScroll: true}); }
   A.commit = () => { const s = JSON.stringify(A.st); if (s !== hist[pos]) { hist = hist.slice(Math.max(0, pos - 79), pos + 1); hist.push(s); pos = hist.length - 1; } save(); draw(); };
   A.live = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { compute(); head(); Plan.render(); }); };
@@ -76,7 +89,7 @@ const App = (() => {
   const reveal = () => requestAnimationFrame(() => { if (A.sel && tab === 'plan') { Plan.reveal?.(A.sel); place(); } });
   const above = () => { const s = $('insp'), h = small.matches && s.classList.contains('open') && !flat.matches ? s.offsetHeight : quickEl.hidden || quickEl.classList.contains('up') ? 0 : quickEl.offsetHeight; document.body.style.setProperty('--above', h + 'px'); };
   /* Partie du plan qu'aucun panneau ne recouvre, en pixels depuis son coin */
-  A.sheetBox = () => { const w = stage.clientWidth, h = stage.clientHeight, o = {l: 0, t: 64, r: w, b: h - (quickEl.hidden ? 0 : quickEl.offsetHeight + 16)}; if (small.matches) for (const id of ['insp', 'lib']) if ($(id).classList.contains('open')) flat.matches ? o.r = w - $(id).offsetWidth : o.b = Math.min(o.b, h - $(id).offsetHeight); return o; };
+  A.sheetBox = () => { const w = stage.clientWidth, h = stage.clientHeight, o = {l: 0, t: 64, r: w, b: h - (quickEl.hidden ? 0 : quickEl.offsetHeight + 16)}; const g = $('bgp'); if (tab === 'plan' && !g.hidden && g.offsetWidth) small.matches ? o.b = Math.min(o.b, g.offsetTop) : w > 620 && (o.l = g.offsetWidth + 8); if (small.matches) for (const id of ['insp', 'lib']) if ($(id).classList.contains('open')) flat.matches ? o.r = w - $(id).offsetWidth : o.b = Math.min(o.b, h - $(id).offsetHeight); return o; };
   const IC = {rot: 'M15.5 6.5A7 7 0 1017 11M16.5 2.5v4.5H12', dup: 'M7 7h9.5v9.5H7zM13 4V3.5H3.5V13H4', del: 'M3.5 5.5h13M8 5.5v-2h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 9v4.5M11.5 9v4.5', more: 'M3 5.5h14M3 10h14M3 14.5h9', furnish: 'M4 9V6a2 2 0 012-2h8a2 2 0 012 2v3M2.5 9.5v5.5h15V9.5h-3V12h-9V9.5zM4.5 15v2M15.5 15v2', shape: 'M3 3h7v6h7v8H3z', flip: 'M10 3v14M7 6L3 10l4 4M13 6l4 4-4 4', out: 'M4 17V3h2v14zM6 3a11 11 0 0110 11M13 11.5l3 3 2-3.5'};
   A.quick = quiet => {
     const s = A.sel, o = A.obj(), q = quickEl; q.hidden = !o; stage.classList.toggle('sel', !!o); if (!o) { shown = ''; return above(); }
@@ -202,12 +215,13 @@ const App = (() => {
     $('dok').onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(data); } catch { $('cp').select(); ok = document.execCommand('copy'); } $('dok').textContent = ok ? 'Copié' : 'Sélectionné : Ctrl+C'; };
   }
   const slug = (n = A.st.name) => IMP.norm(n).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'projet';
-  function pick(accept, fn) { const f = $('file'); f.value = ''; f.accept = accept; f.onchange = () => f.files[0] && fn(f.files[0]); f.click(); }
+  const pick = A.pick = (accept, fn, camera) => { const f = $('file'); f.value = ''; f.accept = accept; camera ? f.setAttribute('capture', 'environment') : f.removeAttribute('capture'); f.onchange = () => f.files[0] && fn(f.files[0]); f.click(); };
   function readText(b) {                                         // UTF-8, UTF-16 (« Texte Unicode » d'Excel) ou Windows
     const u = new Uint8Array(b), z = u.slice(0, 200).reduce((n, x, i) => n + (!x ? (i % 2 ? 1 : -1) : 0), 0); if (u[0] === 255 && u[1] === 254 || z > 20) return new TextDecoder('utf-16le').decode(b); if (u[0] === 254 && u[1] === 255 || z < -20) return new TextDecoder('utf-16be').decode(b);
     try { return new TextDecoder('utf-8', {fatal: true}).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
   }
   async function importFile(f) {
+    if (Scan.isPlan(f)) return Scan.take(f);
     try {
       const b = await f.arrayBuffer(), u = new Uint8Array(b, 0, Math.min(4, b.byteLength)); if (u[0] === 0x50 && u[1] === 0x4b && !/\.ods$/i.test(f.name)) return UI.importer(f.name, await XLSX.parse(b));
       if (u[0] === 0xd0 && u[1] === 0xcf || /\.(xls|ods|pdf|numbers|docx?|png|jpe?g|webp|gif)$/i.test(f.name)) return A.toast('Format non lu. Dans Excel : Fichier, Enregistrer sous, puis Classeur Excel (.xlsx) ou CSV.');
@@ -226,22 +240,23 @@ const App = (() => {
   /* Supprime et renvoie de quoi revenir en arrière */
   A.dropProject = id => { flush(); const k = KEY + id, text = LS.get(k), cur = id === A.st.id; LS.del(k); if (cur) { raw = null; A.openNext(); } const st = A.st, empty = cur && !st.rooms.length && !st.items.length ? st.id : null; return () => { LS.set(k, text); if (!cur) return; A.openProject(id); const e = empty && load(empty); if (e && !e.rooms.length && !e.items.length && e.name === 'Nouveau projet') LS.del(KEY + empty); }; };
   A.savedText = () => savedAt ? `Enregistré à ${new Date(savedAt).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'})} sur cet appareil` : 'Non enregistré : exportez le projet';
-  A.exportProject = p => saveFile(`${p.bad ? 'projet-illisible' : slug(p.name)}.json`, p.text, 'application/json');
-  A.backup = () => { const L = A.projects().filter(p => p.st); return saveFile(`sauvegarde-atelier-${new Date().toLocaleDateString('sv')}.json`, JSON.stringify({type: 'atelier-sauvegarde', v: 1, date: today(), projets: L.map(p => parse(p.text)), biblio: A.lib}), 'application/json'); };
+  A.exportProject = async p => saveFile(`${p.bad ? 'projet-illisible' : slug(p.name)}.json`, p.bad ? p.text : JSON.stringify(await pack(parse(p.text))), 'application/json');
+  A.backup = async () => { const L = A.projects().filter(p => p.st), all = []; for (const p of L) all.push(await pack(parse(p.text))); return saveFile(`sauvegarde-atelier-${new Date().toLocaleDateString('sv')}.json`, JSON.stringify({type: 'atelier-sauvegarde', v: 1, date: today(), projets: all, biblio: A.lib}), 'application/json'); };
   async function openFile(f) {
-    let o = null; try { if (f.size < 6e7) o = JSON.parse(await f.text()); } catch {}
+    if (Scan.isPlan(f)) return Scan.take(f);
+    let o = null; try { if (f.size < 1.5e8) o = JSON.parse(await f.text()); } catch {}
     if (o && Array.isArray(o.projets)) return restore(o);
     const s = M.sane(o); if (!s || o.rooms.length + o.items.length && !s.rooms.length && !s.items.length) return A.toast('Ce fichier n’est pas un projet valide.');
-    if (LS.get(KEY + s.id) != null) { s.id = M.uid(); if (A.projects().some(p => p.name === s.name)) s.name += ' (importé)'; }
+    await unpack(o, s); if (LS.get(KEY + s.id) != null) { s.id = M.uid(); if (A.projects().some(p => p.name === s.name)) s.name += ' (importé)'; }
     const lost = o.rooms.length - s.rooms.length + o.items.length - s.items.length; UI.close(); if (A.open(s)) A.toast(lost ? `Projet ouvert. ${lost} élément(s) illisible(s) ont été ignorés.` : `« ${s.name} » ouvert`);
   }
-  function restore(o) {
+  async function restore(o) {
     let add = 0, had = 0, bad = 0, full = 0;
-    for (const q of o.projets.slice(0, 2000)) { const s = M.sane(q); if (!s || !sound(s)) { bad++; continue; } const old = LS.get(KEY + s.id); if (old != null) { const p = M.sane(parse(old)); if (p && JSON.stringify(p) === JSON.stringify(s)) { had++; continue; } s.id = M.uid(); s.name += ' (sauvegarde)'; } put(s, Number.isFinite(q.at) ? q.at : Date.now()) ? add++ : full++; }
+    for (const q of o.projets.slice(0, 2000)) { const s = M.sane(q); if (!s || !sound(s)) { bad++; continue; } await unpack(q, s); const old = LS.get(KEY + s.id); if (old != null) { const p = M.sane(parse(old)); if (p && JSON.stringify(p) === JSON.stringify(s)) { had++; continue; } s.id = M.uid(); s.name += ' (sauvegarde)'; } put(s, Number.isFinite(q.at) ? q.at : Date.now()) ? add++ : full++; }
     const has = new Set(A.lib.map(p => p.id)), L = (Array.isArray(o.biblio) ? o.biblio : []).map(p => p?.use ? M.saneFinish(p, p.id) : M.saneProduct(p)).filter(p => p?.id && !has.has(p.id)); if (L.length) A.addLib(L);
     UI.projects(); UI.note([`${add} projet(s) restauré(s)`, had && `${had} déjà à jour`, L.length && `${L.length} produit(s) de bibliothèque ajouté(s)`, bad && `${bad} illisible(s)`, full && `${full} non enregistré(s), stockage plein`].filter(Boolean).join(', ') + '.');
   }
-  const openPicker = () => pick('.json,application/json', openFile); A.openPicker = openPicker;
+  const openPicker = () => pick('.json,application/json,image/*,application/pdf', openFile); A.openPicker = openPicker;
   function menu() {
     const m = $('menu'); if (!m.hidden) return A.closeMenus(true); flush(); const L = A.projects().filter(p => p.st), B = (a, t) => `<button role="menuitem" data-act="${a}">${t}</button>`;
     m.innerHTML = `<p class="pjs">${A.savedText()}</p>${B('info', 'Réglages du projet')}${B('new', 'Nouveau projet')}${B('copy', 'Dupliquer ce projet')}${B('export', 'Exporter ce projet (fichier)')}${B('load', 'Ouvrir un fichier')}${B('rm', 'Supprimer ce projet')}<hr>` + L.slice(0, 5).map(p => `<button role="menuitem" data-proj="${esc(p.id)}"${p.id === A.st.id ? ' aria-current="true"' : ''}>${p.id === A.st.id ? '<b>' : ''}${esc(p.name)}${p.id === A.st.id ? '</b>' : ''}</button>`).join('') + B('projects', `Tous mes projets (${L.length}) et sauvegarde…`);
@@ -285,7 +300,7 @@ const App = (() => {
     csv: () => saveFile(`achats-${slug()}.csv`, UI.shopping(), 'text/csv'),
     quote: () => UI.quoteDialog(), projects: () => UI.projects(),
     reprice() { const m = new Map(A.lib.map(p => [p.id, p])); for (const i of UI.stale()) { const {p, date, pack, pn} = m.get(i.p.id); Object.assign(i.p, {p, date}, i.p.use ? {pack, pn} : {}); } A.commit(); A.toast('Prix mis à jour'); },
-    new: UI.templates, copy() { const s = A.copyProject(A.st.id); if (A.open(s)) A.toast(`« ${s.name} » créé et ouvert`); }, export: () => saveFile(`${slug()}.json`, JSON.stringify(A.st), 'application/json'),
+    new: UI.templates, copy() { const s = A.copyProject(A.st.id); if (A.open(s)) A.toast(`« ${s.name} » créé et ouvert`); }, export: async () => saveFile(`${slug()}.json`, JSON.stringify(await pack(A.st)), 'application/json'), ...Scan.act, ...Feeds.act,
     load: openPicker,
     rm() { const n = A.st.name; UI.ask('Supprimer le projet ?', `« ${n} » sera effacé de ce navigateur.`, 'Supprimer', () => { const back = A.dropProject(A.st.id); A.toast(`« ${n} » supprimé`, {undo: back}); }); },
   };
@@ -298,7 +313,7 @@ const App = (() => {
     if (D.room || D.item || D.op) { A.sheet(null); return D.room ? A.select('room', D.room) : D.op ? A.select('opening', D.op) : A.select('item', D.item); }
     if (D.swap) return A.swap(A.obj(), UI.all().find(p => p.id === D.swap)) === false ? undefined : A.commit();
     if (D.delsup != null) return UI.ask('Retirer ce catalogue ?', `Les produits « ${D.delsup} » quittent la bibliothèque. Ceux déjà placés dans vos projets restent.`, 'Retirer', () => {
-      const s = D.delsup, out = A.lib.filter(p => p.s === s); A.editLib(L => L.filter(p => p.s !== s));
+      const s = D.delsup, out = A.lib.filter(p => p.s === s); Feeds.stop(s); A.editLib(L => L.filter(p => p.s !== s));
       A.toast(`Catalogue « ${s} » retiré`, {undo: () => A.addLib(out)}); });
     if (D.proj) { A.closeMenus(); return A.openProject(D.proj); }
   });
@@ -309,7 +324,7 @@ const App = (() => {
     else for (const i of [...A.st.items, ...A.st.openings]) if (l.ids.includes(i.id)) v == null ? delete i[k] : i[k] = v;
   }
   document.addEventListener('change', e => {
-    const f = e.target, id = f.id, o = A.obj(), S = A.st.set, v = f.value; if (f.closest('dialog') || ['q', 'fcat', 'fsup', 'file'].includes(id)) return;
+    const f = e.target, id = f.id, o = A.obj(), S = A.st.set, v = f.value; if (f.closest('dialog') || ['q', 'fcat', 'fsup', 'file', 'bgo'].includes(id)) return;
     const n = parseFloat(v), pos0 = Math.max(0, n || 0), pc = M.clamp(n || 0, 0, 100), size = Number.isFinite(n) && n >= 1 && n <= 2000; let m;
     const cash = M.clamp(n || 0, 0, 1e7);
     if (f.dataset.line) { if (v === '' && f.validity.badInput || n < 0) return draw(); setLine(f.dataset.line, f.dataset.f === 'lab' ? 'lab' : 'price', v === '' ? null : cash); return A.commit(); }
@@ -353,8 +368,8 @@ const App = (() => {
     A.st = s || M.template('t2'); compute(); hist = [JSON.stringify(A.st)]; UI.filters(); setTab(['plan', 'v3d', 'budget', 'four'].includes(LS.get('atelier.tab')) ? LS.get('atelier.tab') : 'v3d'); UI.cards(); Plan.fit(); save();
     new ResizeObserver(() => { if (tab === 'plan') Plan.render(); }).observe($('stage'));
     if (broken) A.toast('Le dernier projet est abîmé et n’a pas pu être ouvert. Il reste récupérable dans « Tous mes projets ».'); downloads();
-    await readLib();
-    if (!s && !broken) UI.welcome();
+    await readLib(); A.images.sweep();
+    if (!s && !broken) UI.welcome(); Feeds.check();
   };
   return A;
 })();

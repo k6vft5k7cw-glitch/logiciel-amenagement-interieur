@@ -1,0 +1,40 @@
+# Chaque lundi : relit les flux des fournisseurs et dépose les catalogues sur la branche « catalogues », que l'application consulte.
+# Les adresses des flux sont dans le secret FLUX_FOURNISSEURS (Settings, Secrets and variables, Actions). Sans lui, rien n'est fait.
+name: Catalogues fournisseurs
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: catalogues
+jobs:
+  maj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      FLUX_FOURNISSEURS: ${{ secrets.FLUX_FOURNISSEURS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Reprendre les catalogues en place
+        run: |
+          mkdir -p sortie
+          if git ls-remote --exit-code --heads origin catalogues; then
+            git fetch --depth=1 origin catalogues
+            git archive FETCH_HEAD | tar -x -C sortie
+          fi
+      - name: Relire les flux
+        run: node --max-old-space-size=6144 scripts/catalogues.mjs sortie
+      - name: Déposer
+        run: |
+          cd sortie
+          [ -f index.json ] || exit 0
+          git init -q -b catalogues
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Catalogues du $(date +%d/%m/%Y)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" catalogues
+      - name: Signaler un flux à vérifier
+        run: node scripts/catalogues.mjs sortie --check
