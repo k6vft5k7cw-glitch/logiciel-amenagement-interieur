@@ -56,6 +56,25 @@ function ink(g, w, h, soft) {
   for (let i = 0; i < 256; i++) { nb += hist[i]; if (!nb || nb === n) continue; sb += i * hist[i]; const d = sb / nb - (sum - sb) / (n - nb), v = nb * (n - nb) * d * d; if (v > best) { best = v; t = i; } }
   t = soft || Math.min(185, Math.max(105, t)); for (let i = 0; i < n; i++) r[i] = r[i] <= t ? 1 : 0; return r;
 }
+/* Plan meublé en couleur : lits, canapés, tables et tapis sont de grands aplats teintés, plus larges qu'un mur. Image grise sans eux, ou null s'il n'y en a pas. */
+function clear(px, w, h, cm) {
+  const n = w * h, g = new Uint8Array(n), soft = new Uint8Array(n), solid = new Uint8Array(n), r = v => Math.max(1, Math.round(v / cm)), hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) hist[g[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000]++;
+  let paper = 255; for (let v = 254; v > 150; v--) if (hist[v] > hist[paper]) paper = v;
+  for (let i = 0; i < n; i++) {
+    const a = px[i * 4], b = px[i * 4 + 1], c = px[i * 4 + 2], tint = Math.max(a, b, c) - Math.min(a, b, c) > 34, v = g[i]; if (v >= paper - 14) continue; if (v <= 88 && !tint) { solid[i] = 1; continue; }
+    /* un gris n'est un aplat que s'il est uni : les bords flous des traits et des hachures n'en sont pas */
+    soft[i] = tint || [1, -1, w, -w].every(d => Math.abs((g[i + d] ?? v) - v) < 44) ? 1 : 0;
+  }
+  /* aplat : ce qui dépasse la largeur d'un mur, petits traits du dessin du meuble compris */
+  const wide = (m, join, size, more) => { const f = join ? fill(m, w, h, join, join) : m, c = erode(f, w, h, size, size), o = dilate(c, w, h, size + more, size + more); for (let i = 0; i < n; i++) o[i] &= f[i]; return o; };
+  const zone = or(wide(soft, r(4), r(19), r(8)), wide(solid, 0, r(27), 0)), edge = dilate(zone, w, h, r(4), r(4)), out = g.slice(); let gone = 0;
+  for (let i = 0; i < n; i++) { if (zone[i]) gone++; if (zone[i] || edge[i] && g[i] > 88) out[i] = paper; }
+  /* restes de contours de meubles : les petits traits qui ne touchent rien d'autre */
+  const {id, L} = regions(out.map(v => v < paper - 40 ? 1 : 0), w, h), hold = new Uint32Array(L.length), room = dilate(edge, w, h, r(4), r(4)); for (let i = 0; i < n; i++) if (id[i] && room[i]) hold[id[i]]++;
+  for (let i = 0; i < n; i++) if (id[i] && hold[id[i]] > .9 * L[id[i]].n) { out[i] = paper; for (const d of [1, -1, w, -w]) if (out[i + d] !== undefined && !id[i + d]) out[i + d] = paper; }
+  out.part = gone / n; return out.part > .01 ? out : null;
+}
 /* Régions d'un masque, voisinage à 4 : numéro par pixel (à partir de 1) et {n, x, y, X, Y} */
 function regions(m, w, h) {
   const id = new Int32Array(w * h), L = [null], q = new Int32Array(w * h);
@@ -144,16 +163,19 @@ function scan(wall, w, h, cm) {
   return rooms.filter(r => r && !r.edge && !r.gone).map(r => ({z: r.z, a: count(r.z.m) * cm * cm / 1e4})).filter(r => r.a >= .8 && r.a <= 250);
 }
 /* gris (0-255), cm par pixel → lecture prête ; la meilleure façon de voir les murs passe en premier */
-function read(src, w0, h0, cm) {
+function read(src, w0, h0, cm, exact) {
   const pad = Math.round(130 / cm), w = w0 + 2 * pad, h = h0 + 2 * pad, black = ink(src, w0, h0), dark = new Uint8Array(w * h); for (let y = 0; y < h0; y++) dark.set(black.subarray(y * w0, (y + 1) * w0), (y + pad) * w + pad);   // du vide autour : le dehors
-  const L = walls(dark, w, h, cm).map((m, i) => { const rooms = scan(m, w, h, cm).filter(({z}) => z.x > pad - 6 && z.y > pad - 6 && z.x + z.w < w - pad + 6 && z.y + z.h < h - pad + 6); return {m, i, rooms, a: rooms.reduce((s, r) => s + r.a, 0)}; }), top = Math.max(...L.map(l => l.a));
-  const [A, B] = L; let first = L.find(l => l.a >= .6 * top); if (first === A && B.rooms.length > A.rooms.length && B.a >= .9 * A.a) first = B;
-  return {w, h, cm, pad, pale: () => { const m = ink(src, w0, h0, 238), o = new Uint8Array(w * h); for (let y = 0; y < h0; y++) o.set(m.subarray(y * w0, (y + 1) * w0), (y + pad) * w + pad); return o; }, L: [first, ...L.filter(l => l !== first)]};
+  /* dessin exact (PDF) : tout trait est un mur ou une porte ; les portes sont retirées d'emblée */
+  let L, first; const look = black => { L = walls(black, w, h, cm).map((m, i) => { const rooms = scan(m, w, h, cm).filter(({z}) => z.x > pad - 6 && z.y > pad - 6 && z.x + z.w < w - pad + 6 && z.y + z.h < h - pad + 6); return {m, i, rooms, a: rooms.reduce((s, r) => s + r.a, 0)}; }); const top = Math.max(...L.map(l => l.a)), [A, B] = L; first = L.find(l => l.a >= .6 * top); if (first === A && B.rooms.length > A.rooms.length && B.a >= .9 * A.a) first = B; };
+  const doors = swings(dark, w, h, cm); look(exact ? shut(dark, w, h, cm, doors, true) : dark);
+  /* sans les battants de porte ; sur des murs épais, seulement si les pièces y gagnent des contours plus simples */
+  const thin = first.i > 2, q = !exact && doors.length && shut(dark, w, h, cm, doors, thin); if (q) { const was = [L, first], tidy = l => l.rooms.reduce((s, r) => s + (outline(r.z, cm)?.length || 99), 0); look(q); if (!thin && !(first.rooms.length >= was[1].rooms.length && first.a >= was[1].a && tidy(first) < tidy(was[1]))) [L, first] = was; }
+  return {w, h, cm, pad, dark, doors, exact, pale: () => { const m = ink(src, w0, h0, 238), o = new Uint8Array(w * h); for (let y = 0; y < h0; y++) o.set(m.subarray(y * w0, (y + 1) * w0), (y + pad) * w + pad); return o; }, L: [first, ...L.filter(l => l !== first)]};
 }
 const shift = (P, d) => P && P.map(p => p.map(v => Math.round(v - d)));
 /* Pièce qui contient le point (en pixels), ou null */
 function roomAt(R, x, y) {
-  const {w, h, cm, pad} = R, X = Math.floor(x) + pad, Y = Math.floor(y) + pad, out = z => shift(outline(z, cm), pad * cm); if (!(X >= pad && Y >= pad && X < w - pad && Y < h - pad)) return null;
+  const {w, h, cm, pad} = R, X = Math.floor(x) + pad, Y = Math.floor(y) + pad, out = z => shift(outline(z, cm, R.exact), pad * cm); if (!(X >= pad && Y >= pad && X < w - pad && Y < h - pad)) return null;
   for (const l of R.L) {
     const hit = l.rooms.find(r => has(r.z, X, Y)); if (hit) return out(hit.z);
     for (const half of [60, 80]) { const s = sweep(l.m, w, h, cm, half, 8000); for (const o of s.out) if (!o.edge) { const z = s.mask(o.k); if (has(z, X, Y)) return out(z); } }
@@ -175,9 +197,118 @@ function rooms(R) {
   const seen = new Uint8Array(R.w * R.h), out = [];
   R.L.forEach((l, k) => l.rooms.forEach(({z, a}) => {
     if (k && a < 3) return; let n = 0, all = 0; const each = f => { for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) if (z.m[y * z.w + x]) f((y + z.y) * R.w + x + z.x); };
-    if (k) { each(i => { all++; n += seen[i]; }); if (n > .04 * all) return; } each(i => { seen[i] = 1; }); const P = shift(outline(z, R.cm), R.pad * R.cm); if (P) out.push(P);
+    if (k) { each(i => { all++; n += seen[i]; }); if (n > .04 * all) return; } each(i => { seen[i] = 1; }); const P = shift(outline(z, R.cm, R.exact), R.pad * R.cm); if (P) out.push(P);
   }));
   return out;
+}
+
+/* ---------- portes et fenêtres ---------- */
+/* Battant de porte partant de la charnière H (pixels), fermé dans le sens u, ouvert vers v, largeur L (cm) : {s: netteté 0-1, th: angle, r: rayon}. L'arc et le vantail doivent être des traits, pas une zone noircie. */
+function leaf(masks, w, h, cm, H, u, v, L, min = .4) {
+  const near = [0, -1, 1, -2, 2], far = 7 / cm; let best = {s: 0};
+  const hit = (m, x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h ? m[y * w + x] : 0; };
+  /* part encrée d'un trait de n points ; at(i) donne le point et sa normale ; abandon dès que le compte n'y est plus */
+  const P = [0, 0, 0, 0], line = (n, at, need) => { let top = 0; for (const m of masks) { let on = 0, i = 0; for (; i < n; i++) { at(i); const [x, y, a, b] = P; for (const j of near) if (hit(m, x + a * j, y + b * j)) { on++; break; } if (hit(m, x + a * far, y + b * far) && hit(m, x - a * far, y - b * far)) on--; if (on + n - i - 1 < need * n) break; } if (i === n && n) top = Math.max(top, on / n); } return top; };
+  for (const r of [L, L * .95, L * .9, L * 1.05]) for (const th of [90, 75, 60, 45, 32]) {
+    const T = th * Math.PI / 180, R = r / cm, k = (th - 90) * .001, c = Math.cos(T), s = Math.sin(T), step = 2.2 / r, dx = u[0] * c + v[0] * s, dy = u[1] * c + v[1] * s;
+    const arc = line(Math.ceil((T - .14) / step), i => { const g = .1 + i * step, a = Math.cos(g), b = Math.sin(g); P[2] = u[0] * a + v[0] * b; P[3] = u[1] * a + v[1] * b; P[0] = H[0] + P[2] * R; P[1] = H[1] + P[3] * R; }, Math.max(best.s, min)); if (!arc || arc + k <= best.s) continue;
+    const bar = line(Math.ceil(.85 / step), i => { const q = (.12 + i * step) * R; P[0] = H[0] + dx * q; P[1] = H[1] + dy * q; P[2] = v[0] * c - u[0] * s; P[3] = v[1] * c - u[1] * s; }, Math.max(best.s, min)), z = Math.min(arc, bar) + k; if (z > best.s) best = {s: z, th, r};
+  }
+  return best;
+}
+/* Portes et fenêtres battantes, d'un ou deux vantaux, repérées à leur quart de cercle : [{v, a, f, b, s, L}], sur la ligne a (rangée, ou colonne si v), de f à b, L : vantaux */
+function swings(ink, w, h, cm) {
+  const px = v => Math.max(1, Math.round(v / cm)), long = px(12), found = [];
+  for (const v of [0, 1]) {
+    const [N, S, dn, dl] = v ? [w, h, 1, w] : [h, w, w, 1], u = v ? [0, 1] : [1, 0], q = v ? [1, 0] : [0, 1], thick = (i, a) => { let k = 0; for (const s of [-1, 1]) for (let j = 1; a + s * j >= 0 && a + s * j < N && ink[i + s * j * dn] && j < long; j++) k++; return k + 1; };
+    for (let a = 0; a < N; a++) for (let b = 1, last = -1; b < S; b++) {
+      const i = a * dn + b * dl; if (!ink[i]) continue; const f = last, g = b - last - 1; last = b; if (f < 0 || g * cm < 52 || g * cm > 250) continue;
+      /* de part et d'autre : un trait dans l'alignement, ou un mur en travers */
+      const side = (k, s) => { let j = 0; while (j < long && k + s * j >= 0 && k + s * j < S && ink[a * dn + (k + s * j) * dl]) j++; return j >= long || thick(a * dn + k * dl, a) >= Math.min(long, 5); }; if (!side(f, -1) || !side(b, 1)) continue;
+      let top = {s: 0}; const swing = (H, dir, sg, l) => { let o = {s: 0}; for (const t of [0, .045, -.045]) { const U = u.map(x => x * dir), V = q.map(x => x * sg), z = leaf([ink], w, h, cm, v ? [a, H] : [H, a], U.map((x, i) => x + V[i] * t), V.map((x, i) => x - U[i] * t), l, .78); if (z.s > o.s) o = {...z, t}; if (!z.s || z.s > .9) break; } return {...o, H, dir, sg}; }; /* t : mur un peu en biais, le battant l'est aussi */ for (const sg of [-1, 1]) {
+        if (g * cm <= 125) for (const [H, dir] of [[f, 1], [b, -1]]) { const o = swing(H, dir, sg, (g + 1) * cm); if (o.s > top.s) top = {s: o.s, L: [o]}; }
+        if (g * cm > 75) { const L = [swing(f, 1, sg, (g + 1) * cm / 2), swing(b, -1, sg, (g + 1) * cm / 2)], z = Math.min(L[0].s, L[1].s); if (z > top.s) top = {s: z, L}; }
+      }
+      if (top.s < .8) continue; const o = {v, a, f, b, ...top}, twin = found.findIndex(d => d.v === v && Math.abs(d.a - a) < px(14) && Math.abs(d.f + d.b - f - b) < px(50)); if (twin < 0) found.push(o); else if (o.s > found[twin].s) found[twin] = o;
+    }
+  }
+  /* un quart de cercle a deux côtés droits : le bon est celui qui bute sur un mur, l'autre est le vantail ouvert */
+  const pin = (d, o = d.L[0]) => d.v ? [o.a ?? d.a, o.H] : [o.H, o.a ?? d.a], stop = d => { const o = d.L[0], e = o.dir > 0 ? d.b : d.f; let n = 0, all = 0; for (let j = 0; j <= px(9); j++) for (let k = -px(5); k <= px(5); k++) { const p = e + o.dir * j, q = d.a + k, [x, y] = d.v ? [q, p] : [p, q]; all++; if (x >= 0 && y >= 0 && x < w && y < h && ink[y * w + x]) n++; } return n / all; };
+  const swap = d => { const o = d.L[0], l = d.b - d.f, H = d.a; return {v: 1 - d.v, a: o.H, f: o.sg > 0 ? H : H - l, b: o.sg > 0 ? H + l : H, s: d.s, L: [{...o, H, dir: o.sg, sg: o.dir, t: -(o.t || 0)}]}; }, same = (d, e, o) => { const [p, q] = [pin(d), pin(e, o)]; return e.v !== d.v && Math.hypot(p[0] - q[0], p[1] - q[1]) * cm < 22 && d.L[0].dir === o.sg && d.L[0].sg === o.dir; };
+  const two = found.filter(d => d.L.length > 1), one = [], near = (d, e) => e.v === d.v && Math.hypot(pin(d)[0] - pin(e)[0], pin(d)[1] - pin(e)[1]) * cm < 16 && e.L[0].dir === d.L[0].dir && e.L[0].sg === d.L[0].sg, leafs = d => two.some(e => e.L.some(o => same(d, e, o)));
+  for (let d of found) { if (d.L.length > 1 || leafs(d)) continue; const e = swap(d); if (stop(e) > stop(d) + .05) d = e; if (!one.some(e => near(d, e))) one.push(d); }
+  /* deux vantaux face à face, lus séparément sur un mur un peu en biais : une seule ouverture */
+  for (const d of one) { if (d.gone || d.L[0].dir < 0) continue; const e = one.find(e => e.v === d.v && !e.gone && e.L[0].dir < 0 && e.L[0].sg === d.L[0].sg && Math.abs(e.f - d.b) * cm < 20 && Math.abs(e.a - d.a) * cm < 16 && Math.abs((e.b - e.f) / (d.b - d.f) - 1) < .25); if (!e) continue; d.gone = e.gone = 1; two.push({...d, b: e.b, a: Math.round((d.a + e.a) / 2), s: Math.min(d.s, e.s), L: [{...d.L[0], a: d.a}, {...e.L[0], a: e.a}]}); }
+  return [...two, ...one.filter(d => !d.gone && !leafs(d))];
+}
+/* Les battants brouillent la forme des pièces : ils sont effacés et, sur un plan au trait, leur passage est refermé (close) s'il ne l'est pas déjà */
+function shut(ink, w, h, cm, D, close) {
+  const out = ink.slice(), at = (d, p, q) => d.v ? p * w + q : q * w + p, edge = d => d.v ? w : h;
+  for (const d of D) for (const o of d.L) {
+    const R = o.r / cm, T = o.th * Math.PI / 180 + (o.t || 0), base = o.a ?? d.a, dot = (c, e) => { const p = Math.round(o.H + o.dir * c), q = Math.round(base + o.sg * e); return p >= 0 && q >= 0 && p < (d.v ? h : w) && q < (d.v ? w : h) ? at(d, p, q) : -1; };
+    /* le trait est suivi à quelques points près ; un trait épais est un mur, il reste */
+    const put = (c, e, nx, ny, far) => { for (let j = -far; j <= far; j++) { let k = dot(c + nx * j, e + ny * j); if (k < 0 || !ink[k]) continue; let i = j; while (i < j + 7) { const z = dot(c + nx * (i + 1), e + ny * (i + 1)); if (z < 0 || !ink[z]) break; i++; } if (i - j < 6) for (let z = j - 1; z <= i + 1; z++) { const q = dot(c + nx * z, e + ny * z); if (q >= 0) out[q] = 0; } j = i; } };
+    for (let t = 5 / R; t < T; t += .4 / R) put(R * Math.cos(t), R * Math.sin(t), Math.cos(t), Math.sin(t), 3); 
+    /* le vantail : la droite la plus encrée au voisinage de sa position théorique */
+    const nx = -Math.sin(T), ny = Math.cos(T), run = (f, end = R + 4) => { for (let r = 4; r < end; r += .7) f(r, r / R); }; let bar = [0, 0], most = 0; for (let p = -6; p <= 6; p++) for (let q = -7; q <= 7; q++) { let n = 0; run((r, z) => { const g = p + (q - p) * z; for (const e of [0, 1, -1]) { const k = dot(r * Math.cos(T) + nx * (g + e), r * Math.sin(T) + ny * (g + e)); if (k >= 0 && ink[k]) { n += e ? .9 : 1; break; } } }, R - 2); n -= Math.abs(p) * 3 + Math.abs(q); if (n > most) { most = n; bar = [p, q]; } }
+    run((r, z) => { const g = bar[0] + (bar[1] - bar[0]) * z; put(r * Math.cos(T) + nx * g, r * Math.sin(T) + ny * g, nx, ny, 2); });
+  }
+  if (close) for (const d of D) {
+    let ok = false; for (let q = d.a - Math.round(12 / cm); q <= d.a + 12 / cm && !ok; q++) { if (q < 1 || q >= edge(d) - 1) continue; let n = 0; for (let p = d.f; p <= d.b; p++) if (ink[at(d, p, q)] || ink[at(d, p, q - 1)] || ink[at(d, p, q + 1)]) n++; ok = n >= .92 * (d.b - d.f + 1); }
+    if (!ok) for (let p = d.f; p <= d.b; p++) for (const k of [0, 1]) out[at(d, p, Math.min(edge(d) - 1, d.a + k))] = 1;
+  }
+  return out;
+}
+/* Pièces (contours en cm de l'image, sens horaire) → ouvertures {room, edge, t, w, k, flip, out}, k : door, entry, window, bay, gap.
+   Le long de chaque mur, on repère les lignes qui le dessinent : là où elles s'interrompent il y a un vide, là où un trait fin court au milieu il y a un vitrage. */
+function openings(R, rooms) {
+  const {cm, pad, w, h, dark} = R, pale = R.pale1 ??= R.pale(), out = [], ext = [], bit = (m, x, y) => { const i = Math.round(x / cm) + pad, j = Math.round(y / cm) + pad; return i >= 0 && j >= 0 && i < w && j < h ? m[j * w + i] : 0; };
+  const sides = rooms.map(P => P.map((a, i) => { const b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return {a, l, u, n: [u[1], -u[0]]}; }));   // n : vers l'extérieur de la pièce
+  /* distance à la pièce d'en face, au milieu d'un vide ; Infinity si le mur donne dehors */
+  const facing = (r, e, t) => { let best = Infinity; const x = e.a[0] + e.u[0] * t, y = e.a[1] + e.u[1] * t; sides.forEach((S, k) => { if (k !== r) for (const f of S) { if (f.u[0] * e.u[0] + f.u[1] * e.u[1] > -.98) continue; const d = (f.a[0] - x) * e.n[0] + (f.a[1] - y) * e.n[1], q = (x - f.a[0]) * f.u[0] + (y - f.a[1]) * f.u[1]; if (d > 2 && d < best && q > 0 && q < f.l) best = d; } }); return best; };
+  sides.forEach((S, room) => S.forEach((e, edge) => {
+    if (e.l < 55) return; const N = Math.floor(e.l / cm), at = (m, t, d) => bit(m, e.a[0] + e.u[0] * t + e.n[0] * d, e.a[1] + e.u[1] * t + e.n[1] * d), col = i => (i + .5) * cm;
+    /* fond du mur : pièce d'en face, sinon épaisseur lue */
+    const deep = []; for (let i = 0; i < N; i += 3) { const f = facing(room, e, col(i)); if (f <= 60) { deep.push(f); continue; } let d = -8, end = 0; for (; d < 60; d += cm) { if (at(R.L[0].m, col(i), d)) end = d; else if (end ? d - end > 4 : d > 30) break; } if (end) { deep.push(end + cm); if (f > 200) ext.push(end + cm); } }
+    if (!deep.length) return; deep.sort((a, b) => a - b); const D = Math.min(60, deep[Math.floor(deep.length * .6)]), d0 = -8, K = Math.ceil((D + 5 - d0) / cm), dep = k => d0 + k * cm;
+    const G = Array.from({length: K}, (_, k) => { const r = new Uint8Array(N); for (let i = 0; i < N; i++) r[i] = at(dark, col(i), dep(k)); return r; }), cov = G.map(r => r.reduce((s, v) => s + v, 0) / N), top = Math.max(...cov); if (top < .25) return;
+    const rows = cov.map((c, k) => k).filter(k => cov[k] >= top * .62), gap = new Uint8Array(N); for (let i = 0; i < N; i++) { let n = 0; for (const k of rows) n += G[k][i]; gap[i] = n <= rows.length * .4 ? 1 : 0; }
+    const spans = (m, hole) => { const L = []; for (let i = 0; i < N;) { if (!m[i]) { i++; continue; } let j = i; while (j < N && m[j]) j++; const p = L.at(-1); if (p && (i - p[1]) * cm < hole) p[1] = j; else L.push([i, j]); i = j; } return L; };
+    const found = spans(gap, 3.5).map(([a, b]) => ({a: a * cm, b: b * cm, open: 1})).filter(g => g.b - g.a >= 45 && g.b - g.a <= 420);
+    /* vitrage d'un mur creux : trait continu, blanc de part et d'autre, à l'intérieur du mur */
+    const lo = Math.min(...rows), hi = Math.max(...rows), s = Math.max(2, Math.round(2.5 / cm)), post = i => { for (let j = i - 3; j <= i + 3; j++) { if (j < 0 || j >= N) continue; let n = 0; for (let q = lo; q <= hi; q++) n += G[q][j]; if (n >= .7 * (hi - lo + 1)) return true; } return false; }; if ((hi - lo) * cm > 7) for (let k = lo + s + 1; k < hi - s; k++) { const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = G[k][i] && !G[k - s][i] && !G[k + s][i] ? 1 : 0; for (const [a, b] of spans(m, 6)) { const A = a * cm, B = b * cm; let n = 0; for (let i = a; i < b; i++) n += m[i]; if (B - A < 38 || B - A > 420 || n < .85 * (b - a) || B - A > .97 * e.l) continue; if (!post(a) || !post(b - 1)) continue;      // un vitrage tient entre deux montants
+        const o = found.find(o => Math.min(o.b, B) - Math.max(o.a, A) > .4 * Math.min(o.b - o.a, B - A)); if (!o) found.push({a: A, b: B}); else if (!o.open) { o.a = Math.min(o.a, A); o.b = Math.max(o.b, B); } } }
+    /* mur hachuré : une fenêtre est un tronçon resté blanc */
+    if (hi - lo > 2) { const deepRows = []; for (let k = lo + 2; k <= hi - 2; k++) deepRows.push(k); if (!deepRows.length) deepRows.push((lo + hi) >> 1); const full = deepRows.reduce((s, k) => s + cov[k], 0) / deepRows.length; if (full > .1 && full < .7) { const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = deepRows.every(k => !G[k][i]) ? 1 : 0; for (const [a, b] of spans(m, 0)) { const A = a * cm, B = b * cm; if (B - A >= 45 && B - A <= 320 && A > 6 && B < e.l - 6 && post(a) && post(b - 1) && !found.some(o => Math.min(o.b, B) > Math.max(o.a, A))) found.push({a: A, b: B, glass: 1}); } } }
+    /* mur au trait simple : la fenêtre est un rectangle fermé qui dépasse vers le dehors */
+    if ((hi - lo) * cm < 7 && facing(room, e, e.l / 2) > 200) { const K2 = Math.ceil(32 / cm), row = Array.from({length: K2 + s}, (_, k) => Uint8Array.from({length: N}, (_, i) => at(dark, col(i), (k + 1) * cm + dep(hi)))); for (let k = K2 - 1; k * cm > 5; k--) { for (const [a, b] of spans(row[k], 3)) { const A = a * cm, B = b * cm; if (B - A < 40 || B - A > 320 || B - A > .97 * e.l || found.some(o => Math.min(o.b, B) > Math.max(o.a, A))) continue; const cap = i => { let n = 0; for (let j = 1; j < k; j++) if ([-2, -1, 0, 1, 2].some(d => row[j][i + d])) n++; return n > .8 * (k - 1); }; if (cap(a + 1) && cap(b - 2)) { found.push({a: A, b: B, glass: 1}); } } } }
+    for (const o of found) {
+      const W = o.b - o.a, mid = (o.a + o.b) / 2, f = facing(room, e, mid), outside = f > 200, back = f <= 60 ? f : D;
+      const swing = (a, b, face, sg) => face.reduce((best, d) => { const q = leaf([dark, pale], w, h, cm, [(e.a[0] + e.u[0] * a + e.n[0] * d) / cm + pad, (e.a[1] + e.u[1] * a + e.n[1] * d) / cm + pad], e.u.map(v => v * Math.sign(b - a)), e.n.map(v => v * sg), Math.abs(b - a)); return q.s > best.s ? q : best; }, {s: 0});
+      let door = {s: 0}; for (const sg of [-1, 1]) for (const [a, b, flip] of [[o.a, o.b, 0], [o.b, o.a, 1]]) { const q = swing(a, b, sg < 0 ? [0, 3, -3, back / 2, Math.max(0, back - 6)] : [back, back - 3, back + 3, back / 2, 6], sg); if (q.s > door.s) door = {...q, flip, out: sg > 0 ? 1 : 0}; }
+      let glass = o.glass || 0; for (let k = 0; k < K; k++) { let n = 0; for (let i = Math.ceil(o.a / cm) + 2; i < o.b / cm - 2; i++) n += at(pale, col(i), dep(k)); glass = Math.max(glass, n / (W / cm - 4)); }
+      const swings = door.s > .62 && W >= 55 && W <= 135; let k;
+      /* dessin exact : une ouverture sans battant tient entre deux montants, loin des angles */
+      const seen = R.exact && R.doors.some(d => d.L.some(l => { const q = d.v ? [l.a ?? d.a, l.H] : [l.H, l.a ?? d.a]; return [o.a, o.b].some(t => Math.hypot(e.a[0] + e.u[0] * t - (q[0] - pad) * cm, e.a[1] + e.u[1] * t - (q[1] - pad) * cm) < 25); }));
+      if (R.exact && outside && (!swings || seen) && (W < 55 && R.doors.length > 3 || o.a < 6 || o.b > e.l - 6 || !post(Math.round(o.a / cm)) || !post(Math.round(o.b / cm) - 1))) continue;
+      /* un mur plein juste derrière : ce n'est pas une ouverture sur le dehors */
+      if (outside) { let n = 0, all = 0; for (let i = Math.ceil(o.a / cm); i < o.b / cm; i++, all++) { let run = 0; for (let d = back + 6; d < back + 50 && run * cm < 9; d += cm) run = at(dark, col(i), d) ? run + 1 : 0; if (run * cm >= 9) n++; } if (n > .5 * all) continue; }
+      if (outside) k = (swings || door.s > .42) && W >= 72 && W <= 135 && o.open ? 'entry' : W >= 180 ? 'bay' : glass > .6 || swings ? 'window' : W >= 72 && W <= 110 ? 'entry' : W <= 300 && o.open && glass > .3 ? 'window' : null; else k = !o.open ? null : swings ? 'door' : W >= 60 && W <= 300 ? 'gap' : null;
+      if (k) out.push({room, edge, t: o.a, w: W, k, flip: swings || k === 'entry' ? door.flip || 0 : 0, out: swings || k === 'entry' ? door.out || 0 : 0, s: +door.s.toFixed(2), glass: +glass.toFixed(2)});
+    }
+  }));
+  /* battants reconnus à leur arc : plus sûrs que la lecture du mur, qu'ils remplacent au même endroit */
+  for (const d of R.doors) {
+    const W = (d.b - d.f + 1) * cm, m = (d.f + d.b) / 2, c = (d.v ? [d.a, m] : [m, d.a]).map(p => (p - pad) * cm), hinge = d.L.length > 1 ? c : (d.v ? [d.a, d.L[0].H] : [d.L[0].H, d.a]).map(p => (p - pad) * cm), side = d.v ? [d.L[0].sg, 0] : [0, d.L[0].sg]; let mine = [];
+    sides.forEach((S, room) => S.forEach((e, edge) => { if (Math.abs(e.u[d.v ? 1 : 0]) < .985 || e.l < W * .8) return; const x = c[0] - e.a[0], y = c[1] - e.a[1], q = x * e.n[0] + y * e.n[1], t = x * e.u[0] + y * e.u[1]; if (t < W * .35 || t > e.l - W * .35) return; const f = facing(room, e, t); if (q < -14 || q > (f <= 60 ? f + 14 : 45)) return; mine.push({room, edge, q: Math.abs(q), t: Math.max(0, Math.min(e.l - W, t - W / 2)), f, e}); }));
+    if (!mine.length) continue; const inner = mine.some(o => o.f <= 60); if (!inner) mine = [mine.sort((a, b) => a.q - b.q)[0]];
+    for (const {room, edge, t, f, e} of mine) {
+      for (let i = out.length - 1; i >= 0; i--) { const o = out[i]; if (o.room === room && o.edge === edge && Math.min(o.t + o.w, t + W) - Math.max(o.t, t) > .3 * Math.min(o.w, W)) out.splice(i, 1); }
+      const outside = f > 200, two = d.L.length > 1, k = outside ? two || W < 72 ? 'window' : 'entry' : 'door', h = (hinge[0] - e.a[0]) * e.u[0] + (hinge[1] - e.a[1]) * e.u[1];
+      out.push({room, edge, t, w: W, k, two: two ? 1 : 0, flip: !two && h > t + W / 2 ? 1 : 0, out: side[0] * e.n[0] + side[1] * e.n[1] > 0 ? 1 : 0, s: 1 + d.s, glass: 0});
+    }
+  }
+  ext.sort((a, b) => a - b); out.ext = ext[ext.length >> 1] || 0; return out;
 }
 
 /* ---------- contour ---------- */
@@ -194,10 +325,20 @@ function simplify(P, eps) {
   let j = 0, best = -1; P.forEach((p, i) => { const d = Math.hypot(p[0] - P[0][0], p[1] - P[0][1]); if (d > best) { best = d; j = i; } });
   const go = (a, b) => { const k = far(a, b); return k < 0 ? [a] : [...go(a, k), ...go(k, b)]; }; return [...go(0, j), ...go(j, P.length)].map(i => P[i % P.length]);
 }
-/* Contour → angles en cm : les murs presque droits le deviennent, les décrochements de moins de 9 cm disparaissent */
-function outline(z, cm) {
-  let P = simplify(border(z.m, z.w, z.h), 6 / cm).map(p => [(p[0] + z.x) * cm, (p[1] + z.y) * cm]); if (P.length < 3) return null;
-  const sides = () => P.map((a, i) => { const b = P[(i + 1) % P.length], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y), t = Math.min(.21, .05 + 6 / l); return {a, b, l, k: Math.abs(y) <= l * t ? 'h' : Math.abs(x) <= l * t ? 'v' : 'd'}; });
+/* Long mur en biais : les petites cassures de moins de 8 cm sont tendues d'un angle à l'autre */
+function taut(P) {
+  for (let on = true; on && P.length > 4;) { on = false;
+    for (let m = 3; m > 0 && !on; m--) for (let i = 0; i < P.length && !on; i++) {
+      const n = P.length; if (n - m < 3) break; const a = P[i], b = P[(i + m + 1) % n], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y); if (l < 120 || Math.min(Math.abs(x), Math.abs(y)) < 4) continue; let ok = true, p = a;
+      for (let k = 1; k <= m + 1 && ok; k++) { const q = P[(i + k) % n], u = q[0] - p[0], v = q[1] - p[1], d = Math.hypot(u, v); if (k <= m && Math.abs((q[0] - a[0]) * y - (q[1] - a[1]) * x) / l > 8) ok = false; if (u * x + v * y < -4 * l || d > 14 && Math.abs(u * y - v * x) > .1 * d * l) ok = false; p = q; }
+      if (ok) { const drop = new Set(Array.from({length: m}, (_, k) => (i + 1 + k) % n)); P = P.filter((_, k) => !drop.has(k)); on = true; }
+    } }
+  return P;
+}
+/* Contour → angles en cm : les murs presque droits le deviennent (sauf dessin exact : un mur en biais l'est vraiment), les décrochements de moins de 9 cm disparaissent */
+function outline(z, cm, exact) {
+  let P = simplify(border(z.m, z.w, z.h), (exact ? 3.5 : 6) / cm).map(p => [(p[0] + z.x) * cm, (p[1] + z.y) * cm]); if (P.length < 3) return null; if (exact) P = taut(P);
+  const sides = () => P.map((a, i) => { const b = P[(i + 1) % P.length], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y), t = exact ? 4 / l : Math.min(.21, .05 + 6 / l); return {a, b, l, k: Math.abs(y) <= l * t ? 'h' : Math.abs(x) <= l * t ? 'v' : 'd'}; });
   let S = sides().map(s => ({...s, c: s.k === 'h' ? (s.a[1] + s.b[1]) / 2 : s.k === 'v' ? (s.a[0] + s.b[0]) / 2 : 0}));
   const len = (a, b, k) => Math.abs(k === 'h' ? b[0] - a[0] : b[1] - a[1]);
   for (let on = true; on && S.length > 3;) {
@@ -223,6 +364,6 @@ function outline(z, cm) {
   P = P.filter((p, i) => { const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length]; return (p[0] - a[0]) * (b[1] - p[1]) !== (p[1] - a[1]) * (b[0] - p[0]); });
   return P.length > 2 ? P : null;
 }
-const api = {homography, quadOk, ratio, warpSize, warp, ink, read, rooms, lining, roomAt, dilate, regions, border, simplify, outline};
+const api = {homography, quadOk, ratio, warpSize, warp, ink, clear, read, rooms, openings, lining, roomAt, dilate, regions, border, simplify, outline};
 if (typeof module !== 'undefined') module.exports = api; else root.TRACE = api;
 })(this);

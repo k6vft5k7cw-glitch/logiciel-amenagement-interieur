@@ -12,7 +12,7 @@ const Plan = (() => {
   const upright = a => { a = (a + 360) % 360; return a > 90 && a <= 270 ? a - 180 : a; };
 
   function opening(st, o, sel) {
-    const R = st.rooms.find(r => r.id === o.room), e = M.edge(R, o.edge), T = M.T, w = o.p.w, x = e.a[0] + e.u[0] * o.t, y = e.a[1] + e.u[1] * o.t, a = Math.atan2(e.u[1], e.u[0]) * 180 / Math.PI;
+    const R = st.rooms.find(r => r.id === o.room), e = M.edge(R, o.edge), T = M.openDepth(st, o), w = o.p.w, x = e.a[0] + e.u[0] * o.t, y = e.a[1] + e.u[1] * o.t, a = Math.atan2(e.u[1], e.u[0]) * 180 / Math.PI;
     let s = `<rect x="0" y="${-T - .5}" width="${w}" height="${T + 1}" class="hole"/>`;
     if (o.p.k === 'window' || o.p.k === 'bay') s += `<rect x="0" y="${-T + 2}" width="${w}" height="${T - 4}" class="glass"/><path d="M0 ${-T / 2}H${w}${o.p.k === 'bay' ? `M${w / 2} ${-T}V0` : ''}" class="ol"/>`;
     else if (o.p.k === 'slide') s += `<rect x="${(M.slideEnd(st, o) ? 1 : -1) * w * .85}" y="1" width="${w}" height="4.5" rx="1" class="leafd"/>`;
@@ -72,7 +72,7 @@ const Plan = (() => {
     put(Ld, `<pattern id="gr" width="100" height="100" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" class="dot"/></pattern>` + fl.map(f => { const o = Kit.floorCanvas(f), s = o.size * 100; return `<pattern id="fl-${f.id}" width="${s}" height="${s}" patternUnits="userSpaceOnUse"><image href="${o.url}" width="${s + .5}" height="${s + .5}" preserveAspectRatio="none"/></pattern>`; }).join('') + st.rooms.map(r => `<clipPath id="cp-${r.id}"><path d="${path(r.pts)}"/></clipPath>`).join(''));
     const gp = Ld.querySelector('#gr'), gs = g * V.s; gp.setAttribute('width', gs); gp.setAttribute('height', gs); gp.setAttribute('x', V.x % gs); gp.setAttribute('y', V.y % gs);
     Lg.setAttribute('width', b.width); Lg.setAttribute('height', b.height); Lg.setAttribute('fill', 'url(#gr)'); root.setAttribute('transform', `translate(${V.x} ${V.y}) scale(${V.s})`); backdrop(st.bg);
-    put(Lr, `<g class="wsh">${st.rooms.map(r => `<path d="${path(r.pts)}" stroke-width="${M.T * 2 + 26}"/><path d="${path(r.pts)}" stroke-width="${M.T * 2 + 14}"/>`).join('')}</g>` + st.rooms.map(r => `<path d="${path(r.pts)}" class="wall" stroke-width="${M.T * 2}"/>`).join('')
+    put(Lr, `<g class="wsh">${st.rooms.map(r => `<path d="${path(r.pts)}" stroke-width="${M.T * 2 + 26}"/><path d="${path(r.pts)}" stroke-width="${M.T * 2 + 14}"/>`).join('')}</g>` + st.rooms.map(r => `<path d="${path(r.pts)}" class="wall" stroke-width="${M.T * 2}"/>`).join('') + (mass => mass.length ? `<path class="mass" d="${mass.map(([x, y, w, h]) => `M${x - .4} ${y - .4}h${w + .8}v${h + .8}h${-w - .8}z`).join('')}"/>` : '')(M.infill(st).mass)
       + st.rooms.map(r => `<path d="${path(r.pts)}" class="fl" data-r="${r.id}"${M.finish(r.floor, st) ? ` style="fill:url(#fl-${r.floor})"` : ''}/><g clip-path="url(#cp-${r.id})" class="ish">${[44, 26, 12].map(w => `<path d="${path(r.pts)}" stroke-width="${w}"/>`).join('')}</g>${sel?.id === r.id ? `<path d="${path(r.pts)}" class="rsel"/>` : ''}`).join('') + st.openings.map(o => opening(st, o, sel?.id === o.id)).join(''));
     items(st, sel, new Set(App.warns.flatMap(w => w.ids)));
 

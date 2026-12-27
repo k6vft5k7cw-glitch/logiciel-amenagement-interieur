@@ -47,6 +47,7 @@ function parse(s) {
   m = t.match(/(\d{1,2}\.\d{1,2})\s*m?\s*[x×*]\s*(\d{1,2}\.\d{1,2})/); if (m) return {pair: [num(m[1]), num(m[2])]};
   m = t.match(/^\D{0,2}(\d{1,2})\s*m\s*(\d{2})\D{0,2}$/); if (m) return {len: [+m[1] * 100 + +m[2]]};
   m = t.match(/^\D{0,2}(\d{1,2}\.\d{1,3})\s*(m|cm)?\D{0,2}$/); if (m) return {len: [m[2] === 'cm' ? +m[1] : num(m[1])]};
+  m = t.match(/^(\d{3,4}\.\d)\s*(cm)?$/); if (m) return {len: [+m[1]]};
   m = t.match(/^\D{0,1}(\d{2,5})\s*(mm|cm|m)?\D{0,1}$/); if (m) { const v = +m[1]; return {len: m[2] === 'mm' ? [v / 10] : m[2] === 'cm' ? [v] : v >= 2500 ? [v / 10, v] : v >= 100 ? [v, v / 10] : [v]}; }
   return null;
 }
@@ -123,6 +124,15 @@ function* texts(gray, w, h, ocr, max = 500) {
   }
   return out;
 }
+/* Textes d'un PDF, exacts : items de pdf.js + matrice de la page → même forme que texts(). Les morceaux d'une même ligne sont recollés. */
+function typed(items, [a, b, c, d, e, f]) {
+  const L = []; for (const i of items) {
+    if (!i.str?.trim()) continue; const m = i.transform, x = a * m[4] + c * m[5] + e, y = b * m[4] + d * m[5] + f, ux = a * m[0] + c * m[1], uy = b * m[0] + d * m[1], z = Math.hypot(ux, uy) || 1, q = {s: i.str, x, y, u: [ux / z, uy / z], z: Math.hypot(a * m[2] + c * m[3], b * m[2] + d * m[3]), l: i.width * Math.hypot(a, b)};
+    const p = L.findLast(p => { const g = (q.x - p.x) * p.u[0] + (q.y - p.y) * p.u[1] - p.l, h = Math.abs((q.x - p.x) * p.u[1] - (q.y - p.y) * p.u[0]); return p.u[0] * q.u[0] + p.u[1] * q.u[1] > .99 && h < p.z * .45 && g > -p.z * .4 && g < p.z * .7; });
+    if (p) { const g = (q.x - p.x) * p.u[0] + (q.y - p.y) * p.u[1] - p.l; p.s += (g > p.z * .18 && !/\s$/.test(p.s) ? ' ' : '') + q.s; p.l = Math.max(p.l, g + p.l + q.l); } else L.push(q);
+  }
+  return L.map(q => { const t = q.z * .72, v = Math.abs(q.u[1]) > Math.abs(q.u[0]) ? 1 : 0, P = [[0, 0], [q.l, 0], [0, t], [q.l, t]].map(([g, h]) => [q.x + q.u[0] * g + q.u[1] * h, q.y + q.u[1] * g - q.u[0] * h]), X = P.map(p => p[0]), Y = P.map(p => p[1]), x = Math.min(...X), y = Math.min(...Y), s = q.s.trim(); return {x, y, w: Math.max(...X) - x, h: Math.max(...Y) - y, t, v, s, c: 99, p: parse(s), name: name(s)}; });
+}
 /* Rectangles à effacer avant de chercher les murs : textes et lignes de cotes, sans toucher aux traits qui les croisent */
 function wipe(ink, w, h, texts, dims = []) {
   const T = texts.filter(z => z.p && z.c > 40 || z.name || z.c > 85 && /[a-z]{3}/i.test(z.s)).map(z => [z.x - 2, z.y - 2, z.w + 4 + (z.v ? 0 : z.t * .7), z.h + 4].map(Math.round)), D = [], seen = new Set();
@@ -148,6 +158,6 @@ function label(Z) {
   const N = Z.filter(z => z.name).sort((a, b) => b.t * (b.c + 50) - a.t * (a.c + 50)).map(z => z.name); if (!N.length) { const L = Z.filter(z => !z.p && !z.v && z.c > 60 && /[a-zà-ÿ]{2}/i.test(z.s)).sort((a, b) => a.x - b.x), a = L[0], b = L[1]; return L.length === 2 && Math.abs(a.y + a.h - b.y - b.h) < a.t ? name(a.s + ' ' + b.s) : null; }
   if (N.some(n => n.type === 'Séjour') && N.some(n => n.type === 'Cuisine')) return {type: 'Séjour', name: 'Séjour cuisine'}; return N[0];
 }
-const api = {overall, wipe, score, label, snap, texts, words, crop, parse, name, lines, marks, scale};
+const api = {typed, overall, wipe, score, label, snap, texts, words, crop, parse, name, lines, marks, scale};
 if (typeof module !== 'undefined') module.exports = api; else root.COTES = api;
 })(this);

@@ -122,7 +122,7 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
 .art{display:flex;gap:14px;align-items:center;text-align:left}td{vertical-align:middle}.tm{width:64px;height:50px;flex:none;border-radius:11px;background-size:cover;aspect-ratio:auto}tr.cat td{font:400 23px/1.1 var(--serif);padding-top:30px}tr.cat .mute{font-family:"Instrument Sans",system-ui,sans-serif}tr.big td{font:400 34px/1 var(--serif);padding-top:12px}.note{border-radius:16px}
 .drop{border-width:1.5px;border-radius:22px}dialog{border-radius:24px;background:var(--card);padding:26px}dialog h2{font:400 32px/1.05 var(--serif)}.tpl button{border-radius:16px}#menu{border-radius:18px;box-shadow:0 12px 44px #2a183040;top:64px;left:14px}#toast{border-radius:999px;color:var(--onink)}
 /* Plan */
-#plan .dot{fill:var(--dot)}#plan .wsh path{fill:none;stroke:var(--wsh);stroke-linejoin:round}#plan .wall{fill:none;stroke:var(--wall);stroke-linejoin:miter}#plan .fl{fill:var(--nofl)}#plan .ish path{fill:none;stroke:#1c0c1814;stroke-width:20;pointer-events:none}#plan .ish{pointer-events:none}
+#plan .dot{fill:var(--dot)}#plan .wsh path{fill:none;stroke:var(--wsh);stroke-linejoin:round}#plan .mass{fill:var(--wall)}#plan .wall{fill:none;stroke:var(--wall);stroke-linejoin:miter}#plan .fl{fill:var(--nofl)}#plan .ish path{fill:none;stroke:#1c0c1814;stroke-width:20;pointer-events:none}#plan .ish{pointer-events:none}
 #plan .rsel{fill:#d9482c1c;stroke:var(--acc);stroke-width:3;vector-effect:non-scaling-stroke;pointer-events:none}
 #plan .it,#plan .op{cursor:move}#plan image{pointer-events:none}#plan .hit{fill:transparent;stroke:none;vector-effect:non-scaling-stroke}#plan .it:hover .hit{stroke:#fff;stroke-width:2}#plan .it.bad .hit{stroke:#ff9d1f;stroke-width:3;stroke-dasharray:6 4}#plan .it.sel .hit{stroke:var(--acc);stroke-width:3;fill:#d9482c14}
 #plan .sy{fill:var(--obj);stroke:var(--objl);stroke-width:1.3}#plan .sy.up{fill:none;stroke:#fff;stroke-width:1.6}#plan .sy .leaf{fill:#6f9464}
@@ -209,7 +209,7 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
 @media(max-width:900px),(max-height:500px){.desk{display:none!important}.tools .p2 svg,.tools .p3 svg{display:none}}
 @media(prefers-reduced-motion:reduce){#alerts.hey .al{animation:none}}
 /* Plan importé : panneau, cadrage et échelle */
-#plan.withbg .fl{fill-opacity:.5}#plan.withbg .wall{opacity:.75}#plan.withbg .wsh{display:none}
+#plan.withbg .fl{fill-opacity:.5}#plan.withbg .wall,#plan.withbg .mass{opacity:.75}#plan.withbg .wsh{display:none}
 #bgp{position:absolute;z-index:2;left:4px;top:66px;width:212px;background:var(--card);border-radius:20px;padding:10px 14px 12px;box-shadow:var(--sh);display:grid;gap:8px}main[data-tab=v3d] #bgp,#stage:has(~ #lib.open) #bgp{display:none}
 .bgh{display:flex;align-items:center;justify-content:space-between}.bgh button{width:36px;height:32px;font-size:22px;margin-right:-8px}#bgp .btn{padding:0 14px;border:1px solid var(--line)}#bgp .btn.pri,#bgp .btn.on{background:var(--fill);border-color:var(--fill);color:#fff}
 #bgp label{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}#bgp input{flex:1;height:30px;accent-color:var(--fill)}.bgl{display:flex;flex-wrap:wrap;gap:2px 14px}.bgl button,.link{min-height:34px;font-size:14px;font-weight:600;color:var(--accink);text-decoration:underline;text-underline-offset:3px}.bgl .on{color:var(--ink);text-decoration-thickness:3px}.link{text-align:left;margin-top:4px}

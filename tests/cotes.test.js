@@ -39,3 +39,7 @@ test('petit texte flou : lectures approchées comprises', () => {
 test('dimensions hors tout écrites aux angles, sans trait', () => {
   const z = (cm, v) => ({v, p: {len: [cm]}}), f = C.overall({kx: 1.4, ky: 1.4, by: 'surfaces'}, [z(1400, 0), z(460, 0), z(960, 1), z(710, 1)], {x: 50, y: 90, X: 1020, Y: 756}); assert.ok(Math.abs(f.kx - 1400 / 970) < 1e-9 && Math.abs(f.ky - 960 / 666) < 1e-9); assert.equal(f.used.length, 2); assert.equal(C.overall({kx: 1, ky: 1}, [], {x: 0, y: 0, X: 9, Y: 9}).kx, 1);
 });
+test('textes d’un PDF : exacts, morceaux recollés, sens de lecture gardé', () => {
+  const t = (str, x, y, width, up) => ({str, width, transform: up ? [0, 10, -10, 0, x, y] : [10, 0, 0, 10, x, y]}), Z = C.typed([t('CHAM', 100, 700, 24), t('BRE 1', 124, 700, 28), t('560,1', 40, 300, 25, true), t('12,06 m²', 100, 680, 40), t(' ', 0, 0, 3)], [2, 0, 0, -2, 0, 1600]);
+  assert.deepEqual(Z.map(z => z.s), ['CHAMBRE 1', '560,1', '12,06 m²']); assert.equal(Z[0].name.type, 'Chambre'); assert.deepEqual([Z[0].v, Z[1].v], [0, 1]); assert.deepEqual(Z[1].p.len, [560.1]); assert.equal(Z[2].p.area, 12.06); assert.ok(Math.abs(Z[0].x - 200) < 1 && Math.abs(Z[0].y + Z[0].h - 200) < 1 && Math.abs(Z[0].w - 104) < 2);
+});

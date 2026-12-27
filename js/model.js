@@ -54,6 +54,35 @@ const centroid = pts => {
 const roomAt = (st, x, y) => st.rooms.find(r => inside([x, y], r.pts));
 
 /* ---------- ouvertures ---------- */
+const THICK = 60, NEAR = 200;     // au-delà de 60 cm, le vide entre deux pièces n'est plus un mur ; au-delà de 200, le mur donne dehors
+const extOf = st => st.ext || T;  // épaisseur des murs extérieurs, relevée sur le plan importé
+/* Épaisseur du mur à l'endroit t : distance à la pièce d'en face, mur extérieur si rien n'est derrière, sinon cloison simple */
+function depth(st, room, i, t) {
+  const e = edge(room, i); let best = Infinity;
+  for (const r of st.rooms) if (r !== room) for (const f of edges(r)) { if (f.u[0] * e.u[0] + f.u[1] * e.u[1] > -.999) continue; const d = -((f.a[0] - e.a[0]) * e.n[0] + (f.a[1] - e.a[1]) * e.n[1]), q = p => (p[0] - e.a[0]) * e.u[0] + (p[1] - e.a[1]) * e.u[1]; if (d > 3 && d <= NEAR && q(f.b) < t && q(f.a) > t && d < best) best = d; }
+  return best === Infinity ? extOf(st) : best <= THICK ? best : T;
+}
+const openDepth = (st, o) => depth(st, st.rooms.find(r => r.id === o.room), o.edge, o.t + o.p.w / 2);
+/* Masse des murs épais : plein entre deux pièces voisines et murs extérieurs, en rectangles [x, y, largeur, hauteur] ; holes : ouvertures qui les traversent {r, o} */
+let massKey, massVal;
+function infill(st) {
+  const X0 = extOf(st), E = X0 > T ? X0 : 0, key = JSON.stringify([E, st.rooms.map(r => r.pts), st.openings.map(o => [o.id, o.room, o.edge, o.t, o.p])]); if (key === massKey) return massVal; massKey = key; const V = massVal = {mass: [], holes: []}; if (!st.rooms.length || st.rooms.length < 2 && !E) return V;
+  for (const o of st.openings) { const R = st.rooms.find(r => r.id === o.room); if (!R) continue; const e = edge(R, o.edge), d = openDepth(st, o); if (d <= T + 1 || Math.min(Math.abs(e.u[0]), Math.abs(e.u[1])) > .02) continue; const p = [e.a[0] + e.u[0] * o.t, e.a[1] + e.u[1] * o.t], q = [p[0] + e.u[0] * o.p.w - e.n[0] * d, p[1] + e.u[1] * o.p.w - e.n[1] * d], x = Math.min(p[0], q[0]), y = Math.min(p[1], q[1]); V.holes.push({r: [x, y, Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])], o}); }
+  const axis = k => [...new Set([...st.rooms.flatMap(r => r.pts.flatMap(p => E ? [p[k] - E, p[k], p[k] + E] : [p[k]])), ...V.holes.flatMap(h => [h.r[k], h.r[k] + h.r[k + 2]])].map(v => Math.round(v * 10) / 10))].sort((a, b) => a - b), X = axis(0), Y = axis(1), W = X.length - 1, H = Y.length - 1; if (W * H > 90000) return V;
+  const mx = i => (X[i] + X[i + 1]) / 2, my = j => (Y[j] + Y[j + 1]) / 2, g = new Uint8Array(W * H), first = (A, v) => { let i = 0; while (i < A.length - 1 && (A[i] + A[i + 1]) / 2 < v) i++; return i; };
+  const mark = (x0, y0, x1, y1, f) => { for (let j = first(Y, y0); j < H && my(j) < y1; j++) for (let i = first(X, x0); i < W && mx(i) < x1; i++) f(j * W + i, mx(i), my(j)); };
+  for (const r of st.rooms) { const x = r.pts.map(p => p[0]), y = r.pts.map(p => p[1]); mark(Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y), (k, u, v) => { if (inside([u, v], r.pts)) g[k] = 1; }); }
+  /* largeur du vide autour de chaque case, dans un sens puis dans l'autre ; Infinity s'il est ouvert sur le dehors */
+  const spans = G => [1, 0].map(h => { const S = new Float32Array(W * H).fill(Infinity), [N, L, n, l, A] = h ? [H, W, W, 1, X] : [W, H, 1, W, Y]; for (let a = 0; a < N; a++) for (let b = 0, last = -1; b < L; b++) if (G[a * n + b * l]) { if (last >= 0) for (let c = last + 1; c < b; c++) S[a * n + c * l] = A[b] - A[last + 1]; last = b; } return S; });
+  let G = g; for (const both of [0, 1]) { const [a, b] = spans(G), N = G.slice(); for (let k = 0; k < G.length; k++) if (!G[k]) { const p = a[k] <= THICK, q = b[k] <= THICK; if (both ? p && q : p || q) N[k] = 2; } G = N; }
+  if (E) { const [a, b] = spans(g), add = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (g[j * W + i] === 1 && (!i || !j || i === W - 1 || j === H - 1 || !g[j * W + i - 1] || !g[j * W + i + 1] || !g[(j - 1) * W + i] || !g[(j + 1) * W + i] || !g[(j - 1) * W + i - 1] || !g[(j - 1) * W + i + 1] || !g[(j + 1) * W + i - 1] || !g[(j + 1) * W + i + 1])) mark(X[i] - E, Y[j] - E, X[i + 1] + E, Y[j + 1] + E, k => { add[k] = 1; }); for (let k = 0; k < G.length; k++) if (add[k] && !G[k] && a[k] > NEAR && b[k] > NEAR) G[k] = 2;
+    /* gaine ou décroché dans un mur extérieur : la façade reste continue, et les fentes sont pleines */
+    const far = new Uint8Array(W * H); for (const r of st.rooms) for (const {a: p, b: q} of edges(r)) mark(Math.min(p[0], q[0]) - E - 35, Math.min(p[1], q[1]) - E - 35, Math.max(p[0], q[0]) + E + 35, Math.max(p[1], q[1]) + E + 35, k => { far[k] = 1; });
+    for (const lim of [160, 35]) { const [c, d] = spans(G), N = G.slice(); for (let k = 0; k < G.length; k++) if (!G[k] && (lim < 40 || far[k] && a[k] > NEAR && b[k] > NEAR) && Math.min(c[k], d[k]) <= lim) N[k] = 2; G = N; } }
+  for (const {r} of V.holes) mark(r[0], r[1], r[0] + r[2], r[1] + r[3], k => { if (G[k] === 2) G[k] = 3; });
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { if (G[j * W + i] !== 2) continue; let a = i, b = j; while (a + 1 < W && G[j * W + a + 1] === 2) a++; for (let ok = 1; ok && b + 1 < H;) { for (let k = i; k <= a; k++) if (G[(b + 1) * W + k] !== 2) { ok = 0; break; } if (ok) b++; } for (let y = j; y <= b; y++) for (let x = i; x <= a; x++) G[y * W + x] = 4; V.mass.push([X[i], Y[j], X[a + 1] - X[i], Y[b + 1] - Y[j]]); }
+  return V;
+}
 /* Ouvertures percées dans un mur, y compris celles posées depuis la pièce voisine (t = début, en cm depuis l'angle). */
 function edgeOpenings(st, room, i) {
   const e = edge(room, i), out = [];
@@ -63,7 +92,7 @@ function edgeOpenings(st, room, i) {
     const f = edge(R, o.edge); if (f.u[0] * e.u[0] + f.u[1] * e.u[1] > -0.999) continue;
     const m = o.t + o.p.w / 2, x = f.a[0] + f.u[0] * m - e.a[0], y = f.a[1] + f.u[1] * m - e.a[1];
     const dist = -(x * e.n[0] + y * e.n[1]), t = x * e.u[0] + y * e.u[1] - o.p.w / 2;
-    if (dist > -3 && dist < T + 6 && t + o.p.w > 1 && t < e.len - 1) out.push({o, t, own: false});
+    if (dist > -3 && t + o.p.w > 1 && t < e.len - 1 && (dist < T + 6 || dist <= THICK && Math.abs(depth(st, R, o.edge, m) - dist) < 3)) out.push({o, t, own: false});
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -72,7 +101,7 @@ const isDoor = p => p.z === 0;
 function doorZones(st, o) {
   const R = st.rooms.find(r => r.id === o.room); if (!R || o.p.k === 'window') return [];
   const e = edge(R, o.edge), dr = o.p.k === 'door', s = dr && o.out ? -1 : 1;
-  const zone = (s, dep) => { const off = s < 0 ? T : 0, P = (t, d) => [e.a[0] + e.u[0] * t + e.n[0] * s * (d + off), e.a[1] + e.u[1] * t + e.n[1] * s * (d + off)]; return [P(o.t, 0), P(o.t + o.p.w, 0), P(o.t + o.p.w, dep), P(o.t, dep)]; };
+  const deep = openDepth(st, o), zone = (s, dep) => { const off = s < 0 ? deep : 0, P = (t, d) => [e.a[0] + e.u[0] * t + e.n[0] * s * (d + off), e.a[1] + e.u[1] * t + e.n[1] * s * (d + off)]; return [P(o.t, 0), P(o.t + o.p.w, 0), P(o.t + o.p.w, dep), P(o.t, dep)]; };
   return [zone(s, dr ? o.p.w : 60), zone(-s, 60)];
 }
 const doorZone = (st, o) => doorZones(st, o)[0] || null;
@@ -88,7 +117,7 @@ function freeT(st, room, i, w, t, skip, pad = 0) {
 /* Point du mur le plus proche de near (milieu par défaut) hors de toute ouverture : poignée du mur, ajout d'un angle ; null si le mur est plein */
 const freeCut = (st, room, i, near = edge(room, i).len / 2, pad = 10) => { const t = freeT(st, room, i, pad * 2, near - pad); return t == null ? null : t + pad; };
 /* Pièce située de l'autre côté du mur, à la distance t de l'angle */
-function behind(st, room, i, t) { const e = edge(room, i), d = T + 8; return st.rooms.find(r => r !== room && inside([e.a[0] + e.u[0] * t - e.n[0] * d, e.a[1] + e.u[1] * t - e.n[1] * d], r.pts)) || null; }
+function behind(st, room, i, t) { const e = edge(room, i), d = depth(st, room, i, t) + 8; return st.rooms.find(r => r !== room && inside([e.a[0] + e.u[0] * t - e.n[0] * d, e.a[1] + e.u[1] * t - e.n[1] * d], r.pts)) || null; }
 /* Place d'une nouvelle ouverture : fenêtre et entrée sur l'extérieur, porte et passage plutôt vers une pièce voisine sans accès */
 function openSpot(st, room, p) {
   const out = ['window', 'bay'].includes(p.k) || p.id === 'entree', es = edges(room).filter(e => e.len >= p.w).sort((a, b) => b.len - a.len); let second = null;
@@ -643,7 +672,7 @@ function furnish(st, room, {redo} = {}) {
   if (!starts.length) starts = [[0, []]];
   let best = null; const t0 = Date.now();
   for (const [c0, L] of starts.slice(0, 16)) {
-    if (best && Date.now() - t0 > 600) break;
+    if (best && Date.now() - t0 > 1500) break;
     const S = plus(L), left = L.map(i => family(i.p)), miss = []; let c = c0, bad = null;
     const state = () => { const w = walk(S.items.filter(here)); return w.doors * 9 + w.items.length; };
     for (const id of want) {
@@ -886,10 +915,11 @@ function sane(o) {
     if (![20, 10, 5.5, 0].includes(q.vat)) delete q.vat; return one(q);
   });
   /* image du plan importé : position seulement, l'image est ailleurs */
-  delete st.bg; const b = o.bg; if (isObj(b) && okId(b.id) && near(b.x, b.y, b.W, b.H) && b.W >= 50 && b.H >= 50) { st.bg = {id: b.id, x: b.x, y: b.y, W: b.W, H: b.H, o: Number.isFinite(b.o) ? clamp(b.o, .1, 1) : .8}; if (b.off) st.bg.off = 1; }
+  delete st.ext; if (Number.isFinite(o.ext) && o.ext > T && o.ext <= THICK) st.ext = r2(o.ext);
+  delete st.bg; const b = o.bg; if (isObj(b) && okId(b.id) && near(b.x, b.y, b.W, b.H) && b.W >= 50 && b.H >= 50) { st.bg = {id: b.id, x: b.x, y: b.y, W: b.W, H: b.H, o: Number.isFinite(b.o) ? clamp(b.o, .1, 1) : .8}; if (okId(b.c)) st.bg.c = b.c; if (b.off) st.bg.off = 1; }
   fixOpenings(st); return st;
 }
-const api = {parts, refit, turned, support, riders, copySpot, SOFT, T, r2, uid, rad, clamp, area, orient, edge, edges, perimeter, inside, validRoom, centroid, roomAt, edgeOpenings, doorZone, doorZones, windowZones, freeT, freeCut, behind, openSpot, curtainsOf, moveOpening, setOpening, nudgeOpening, dupOpening, slideEnd, removeRoom, openingWarnings, lostText, marks, hold, takeoff, poly, overlap, clash, fits, warnings, newItem, newOpening, snap, isFree, magnet, family, findSpot,
+const api = {THICK, depth, openDepth, infill, behind, parts, refit, turned, support, riders, copySpot, SOFT, T, r2, uid, rad, clamp, area, orient, edge, edges, perimeter, inside, validRoom, centroid, roomAt, edgeOpenings, doorZone, doorZones, windowZones, freeT, freeCut, behind, openSpot, curtainsOf, moveOpening, setOpening, nudgeOpening, dupOpening, slideEnd, removeRoom, openingWarnings, lostText, marks, hold, takeoff, poly, overlap, clash, fits, warnings, newItem, newOpening, snap, isFree, magnet, family, findSpot,
   unitPrice, finish, WORKS, newExtra, builtIn, lines, totals, settings, rect, newRoom, blank, get, furnish, template, splitEdge, removeCorner, facing, cut, halves, split, overlapArea, roomWarnings, fixOpenings, moveWall, setLength, SHAPES, shape, reshape, sane, saneProduct, saneFinish};
 if (typeof module !== 'undefined') module.exports = api; else root.M = api;
 })(this);

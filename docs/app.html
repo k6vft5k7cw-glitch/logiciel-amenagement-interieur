@@ -129,7 +129,7 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
 .art{display:flex;gap:14px;align-items:center;text-align:left}td{vertical-align:middle}.tm{width:64px;height:50px;flex:none;border-radius:11px;background-size:cover;aspect-ratio:auto}tr.cat td{font:400 23px/1.1 var(--serif);padding-top:30px}tr.cat .mute{font-family:"Instrument Sans",system-ui,sans-serif}tr.big td{font:400 34px/1 var(--serif);padding-top:12px}.note{border-radius:16px}
 .drop{border-width:1.5px;border-radius:22px}dialog{border-radius:24px;background:var(--card);padding:26px}dialog h2{font:400 32px/1.05 var(--serif)}.tpl button{border-radius:16px}#menu{border-radius:18px;box-shadow:0 12px 44px #2a183040;top:64px;left:14px}#toast{border-radius:999px;color:var(--onink)}
 /* Plan */
-#plan .dot{fill:var(--dot)}#plan .wsh path{fill:none;stroke:var(--wsh);stroke-linejoin:round}#plan .wall{fill:none;stroke:var(--wall);stroke-linejoin:miter}#plan .fl{fill:var(--nofl)}#plan .ish path{fill:none;stroke:#1c0c1814;stroke-width:20;pointer-events:none}#plan .ish{pointer-events:none}
+#plan .dot{fill:var(--dot)}#plan .wsh path{fill:none;stroke:var(--wsh);stroke-linejoin:round}#plan .mass{fill:var(--wall)}#plan .wall{fill:none;stroke:var(--wall);stroke-linejoin:miter}#plan .fl{fill:var(--nofl)}#plan .ish path{fill:none;stroke:#1c0c1814;stroke-width:20;pointer-events:none}#plan .ish{pointer-events:none}
 #plan .rsel{fill:#d9482c1c;stroke:var(--acc);stroke-width:3;vector-effect:non-scaling-stroke;pointer-events:none}
 #plan .it,#plan .op{cursor:move}#plan image{pointer-events:none}#plan .hit{fill:transparent;stroke:none;vector-effect:non-scaling-stroke}#plan .it:hover .hit{stroke:#fff;stroke-width:2}#plan .it.bad .hit{stroke:#ff9d1f;stroke-width:3;stroke-dasharray:6 4}#plan .it.sel .hit{stroke:var(--acc);stroke-width:3;fill:#d9482c14}
 #plan .sy{fill:var(--obj);stroke:var(--objl);stroke-width:1.3}#plan .sy.up{fill:none;stroke:#fff;stroke-width:1.6}#plan .sy .leaf{fill:#6f9464}
@@ -216,7 +216,7 @@ input:not([type=checkbox]):not([type=color]):not([type=range]),select,textarea{b
 @media(max-width:900px),(max-height:500px){.desk{display:none!important}.tools .p2 svg,.tools .p3 svg{display:none}}
 @media(prefers-reduced-motion:reduce){#alerts.hey .al{animation:none}}
 /* Plan importé : panneau, cadrage et échelle */
-#plan.withbg .fl{fill-opacity:.5}#plan.withbg .wall{opacity:.75}#plan.withbg .wsh{display:none}
+#plan.withbg .fl{fill-opacity:.5}#plan.withbg .wall,#plan.withbg .mass{opacity:.75}#plan.withbg .wsh{display:none}
 #bgp{position:absolute;z-index:2;left:4px;top:66px;width:212px;background:var(--card);border-radius:20px;padding:10px 14px 12px;box-shadow:var(--sh);display:grid;gap:8px}main[data-tab=v3d] #bgp,#stage:has(~ #lib.open) #bgp{display:none}
 .bgh{display:flex;align-items:center;justify-content:space-between}.bgh button{width:36px;height:32px;font-size:22px;margin-right:-8px}#bgp .btn{padding:0 14px;border:1px solid var(--line)}#bgp .btn.pri,#bgp .btn.on{background:var(--fill);border-color:var(--fill);color:#fff}
 #bgp label{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}#bgp input{flex:1;height:30px;accent-color:var(--fill)}.bgl{display:flex;flex-wrap:wrap;gap:2px 14px}.bgl button,.link{min-height:34px;font-size:14px;font-weight:600;color:var(--accink);text-decoration:underline;text-underline-offset:3px}.bgl .on{color:var(--ink);text-decoration-thickness:3px}.link{text-align:left;margin-top:4px}
@@ -515,6 +515,35 @@ const centroid = pts => {
 const roomAt = (st, x, y) => st.rooms.find(r => inside([x, y], r.pts));
 
 /* ---------- ouvertures ---------- */
+const THICK = 60, NEAR = 200;     // au-delà de 60 cm, le vide entre deux pièces n'est plus un mur ; au-delà de 200, le mur donne dehors
+const extOf = st => st.ext || T;  // épaisseur des murs extérieurs, relevée sur le plan importé
+/* Épaisseur du mur à l'endroit t : distance à la pièce d'en face, mur extérieur si rien n'est derrière, sinon cloison simple */
+function depth(st, room, i, t) {
+  const e = edge(room, i); let best = Infinity;
+  for (const r of st.rooms) if (r !== room) for (const f of edges(r)) { if (f.u[0] * e.u[0] + f.u[1] * e.u[1] > -.999) continue; const d = -((f.a[0] - e.a[0]) * e.n[0] + (f.a[1] - e.a[1]) * e.n[1]), q = p => (p[0] - e.a[0]) * e.u[0] + (p[1] - e.a[1]) * e.u[1]; if (d > 3 && d <= NEAR && q(f.b) < t && q(f.a) > t && d < best) best = d; }
+  return best === Infinity ? extOf(st) : best <= THICK ? best : T;
+}
+const openDepth = (st, o) => depth(st, st.rooms.find(r => r.id === o.room), o.edge, o.t + o.p.w / 2);
+/* Masse des murs épais : plein entre deux pièces voisines et murs extérieurs, en rectangles [x, y, largeur, hauteur] ; holes : ouvertures qui les traversent {r, o} */
+let massKey, massVal;
+function infill(st) {
+  const X0 = extOf(st), E = X0 > T ? X0 : 0, key = JSON.stringify([E, st.rooms.map(r => r.pts), st.openings.map(o => [o.id, o.room, o.edge, o.t, o.p])]); if (key === massKey) return massVal; massKey = key; const V = massVal = {mass: [], holes: []}; if (!st.rooms.length || st.rooms.length < 2 && !E) return V;
+  for (const o of st.openings) { const R = st.rooms.find(r => r.id === o.room); if (!R) continue; const e = edge(R, o.edge), d = openDepth(st, o); if (d <= T + 1 || Math.min(Math.abs(e.u[0]), Math.abs(e.u[1])) > .02) continue; const p = [e.a[0] + e.u[0] * o.t, e.a[1] + e.u[1] * o.t], q = [p[0] + e.u[0] * o.p.w - e.n[0] * d, p[1] + e.u[1] * o.p.w - e.n[1] * d], x = Math.min(p[0], q[0]), y = Math.min(p[1], q[1]); V.holes.push({r: [x, y, Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])], o}); }
+  const axis = k => [...new Set([...st.rooms.flatMap(r => r.pts.flatMap(p => E ? [p[k] - E, p[k], p[k] + E] : [p[k]])), ...V.holes.flatMap(h => [h.r[k], h.r[k] + h.r[k + 2]])].map(v => Math.round(v * 10) / 10))].sort((a, b) => a - b), X = axis(0), Y = axis(1), W = X.length - 1, H = Y.length - 1; if (W * H > 90000) return V;
+  const mx = i => (X[i] + X[i + 1]) / 2, my = j => (Y[j] + Y[j + 1]) / 2, g = new Uint8Array(W * H), first = (A, v) => { let i = 0; while (i < A.length - 1 && (A[i] + A[i + 1]) / 2 < v) i++; return i; };
+  const mark = (x0, y0, x1, y1, f) => { for (let j = first(Y, y0); j < H && my(j) < y1; j++) for (let i = first(X, x0); i < W && mx(i) < x1; i++) f(j * W + i, mx(i), my(j)); };
+  for (const r of st.rooms) { const x = r.pts.map(p => p[0]), y = r.pts.map(p => p[1]); mark(Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y), (k, u, v) => { if (inside([u, v], r.pts)) g[k] = 1; }); }
+  /* largeur du vide autour de chaque case, dans un sens puis dans l'autre ; Infinity s'il est ouvert sur le dehors */
+  const spans = G => [1, 0].map(h => { const S = new Float32Array(W * H).fill(Infinity), [N, L, n, l, A] = h ? [H, W, W, 1, X] : [W, H, 1, W, Y]; for (let a = 0; a < N; a++) for (let b = 0, last = -1; b < L; b++) if (G[a * n + b * l]) { if (last >= 0) for (let c = last + 1; c < b; c++) S[a * n + c * l] = A[b] - A[last + 1]; last = b; } return S; });
+  let G = g; for (const both of [0, 1]) { const [a, b] = spans(G), N = G.slice(); for (let k = 0; k < G.length; k++) if (!G[k]) { const p = a[k] <= THICK, q = b[k] <= THICK; if (both ? p && q : p || q) N[k] = 2; } G = N; }
+  if (E) { const [a, b] = spans(g), add = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (g[j * W + i] === 1 && (!i || !j || i === W - 1 || j === H - 1 || !g[j * W + i - 1] || !g[j * W + i + 1] || !g[(j - 1) * W + i] || !g[(j + 1) * W + i] || !g[(j - 1) * W + i - 1] || !g[(j - 1) * W + i + 1] || !g[(j + 1) * W + i - 1] || !g[(j + 1) * W + i + 1])) mark(X[i] - E, Y[j] - E, X[i + 1] + E, Y[j + 1] + E, k => { add[k] = 1; }); for (let k = 0; k < G.length; k++) if (add[k] && !G[k] && a[k] > NEAR && b[k] > NEAR) G[k] = 2;
+    /* gaine ou décroché dans un mur extérieur : la façade reste continue, et les fentes sont pleines */
+    const far = new Uint8Array(W * H); for (const r of st.rooms) for (const {a: p, b: q} of edges(r)) mark(Math.min(p[0], q[0]) - E - 35, Math.min(p[1], q[1]) - E - 35, Math.max(p[0], q[0]) + E + 35, Math.max(p[1], q[1]) + E + 35, k => { far[k] = 1; });
+    for (const lim of [160, 35]) { const [c, d] = spans(G), N = G.slice(); for (let k = 0; k < G.length; k++) if (!G[k] && (lim < 40 || far[k] && a[k] > NEAR && b[k] > NEAR) && Math.min(c[k], d[k]) <= lim) N[k] = 2; G = N; } }
+  for (const {r} of V.holes) mark(r[0], r[1], r[0] + r[2], r[1] + r[3], k => { if (G[k] === 2) G[k] = 3; });
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { if (G[j * W + i] !== 2) continue; let a = i, b = j; while (a + 1 < W && G[j * W + a + 1] === 2) a++; for (let ok = 1; ok && b + 1 < H;) { for (let k = i; k <= a; k++) if (G[(b + 1) * W + k] !== 2) { ok = 0; break; } if (ok) b++; } for (let y = j; y <= b; y++) for (let x = i; x <= a; x++) G[y * W + x] = 4; V.mass.push([X[i], Y[j], X[a + 1] - X[i], Y[b + 1] - Y[j]]); }
+  return V;
+}
 /* Ouvertures percées dans un mur, y compris celles posées depuis la pièce voisine (t = début, en cm depuis l'angle). */
 function edgeOpenings(st, room, i) {
   const e = edge(room, i), out = [];
@@ -524,7 +553,7 @@ function edgeOpenings(st, room, i) {
     const f = edge(R, o.edge); if (f.u[0] * e.u[0] + f.u[1] * e.u[1] > -0.999) continue;
     const m = o.t + o.p.w / 2, x = f.a[0] + f.u[0] * m - e.a[0], y = f.a[1] + f.u[1] * m - e.a[1];
     const dist = -(x * e.n[0] + y * e.n[1]), t = x * e.u[0] + y * e.u[1] - o.p.w / 2;
-    if (dist > -3 && dist < T + 6 && t + o.p.w > 1 && t < e.len - 1) out.push({o, t, own: false});
+    if (dist > -3 && t + o.p.w > 1 && t < e.len - 1 && (dist < T + 6 || dist <= THICK && Math.abs(depth(st, R, o.edge, m) - dist) < 3)) out.push({o, t, own: false});
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -533,7 +562,7 @@ const isDoor = p => p.z === 0;
 function doorZones(st, o) {
   const R = st.rooms.find(r => r.id === o.room); if (!R || o.p.k === 'window') return [];
   const e = edge(R, o.edge), dr = o.p.k === 'door', s = dr && o.out ? -1 : 1;
-  const zone = (s, dep) => { const off = s < 0 ? T : 0, P = (t, d) => [e.a[0] + e.u[0] * t + e.n[0] * s * (d + off), e.a[1] + e.u[1] * t + e.n[1] * s * (d + off)]; return [P(o.t, 0), P(o.t + o.p.w, 0), P(o.t + o.p.w, dep), P(o.t, dep)]; };
+  const deep = openDepth(st, o), zone = (s, dep) => { const off = s < 0 ? deep : 0, P = (t, d) => [e.a[0] + e.u[0] * t + e.n[0] * s * (d + off), e.a[1] + e.u[1] * t + e.n[1] * s * (d + off)]; return [P(o.t, 0), P(o.t + o.p.w, 0), P(o.t + o.p.w, dep), P(o.t, dep)]; };
   return [zone(s, dr ? o.p.w : 60), zone(-s, 60)];
 }
 const doorZone = (st, o) => doorZones(st, o)[0] || null;
@@ -549,7 +578,7 @@ function freeT(st, room, i, w, t, skip, pad = 0) {
 /* Point du mur le plus proche de near (milieu par défaut) hors de toute ouverture : poignée du mur, ajout d'un angle ; null si le mur est plein */
 const freeCut = (st, room, i, near = edge(room, i).len / 2, pad = 10) => { const t = freeT(st, room, i, pad * 2, near - pad); return t == null ? null : t + pad; };
 /* Pièce située de l'autre côté du mur, à la distance t de l'angle */
-function behind(st, room, i, t) { const e = edge(room, i), d = T + 8; return st.rooms.find(r => r !== room && inside([e.a[0] + e.u[0] * t - e.n[0] * d, e.a[1] + e.u[1] * t - e.n[1] * d], r.pts)) || null; }
+function behind(st, room, i, t) { const e = edge(room, i), d = depth(st, room, i, t) + 8; return st.rooms.find(r => r !== room && inside([e.a[0] + e.u[0] * t - e.n[0] * d, e.a[1] + e.u[1] * t - e.n[1] * d], r.pts)) || null; }
 /* Place d'une nouvelle ouverture : fenêtre et entrée sur l'extérieur, porte et passage plutôt vers une pièce voisine sans accès */
 function openSpot(st, room, p) {
   const out = ['window', 'bay'].includes(p.k) || p.id === 'entree', es = edges(room).filter(e => e.len >= p.w).sort((a, b) => b.len - a.len); let second = null;
@@ -1104,7 +1133,7 @@ function furnish(st, room, {redo} = {}) {
   if (!starts.length) starts = [[0, []]];
   let best = null; const t0 = Date.now();
   for (const [c0, L] of starts.slice(0, 16)) {
-    if (best && Date.now() - t0 > 600) break;
+    if (best && Date.now() - t0 > 1500) break;
     const S = plus(L), left = L.map(i => family(i.p)), miss = []; let c = c0, bad = null;
     const state = () => { const w = walk(S.items.filter(here)); return w.doors * 9 + w.items.length; };
     for (const id of want) {
@@ -1347,10 +1376,11 @@ function sane(o) {
     if (![20, 10, 5.5, 0].includes(q.vat)) delete q.vat; return one(q);
   });
   /* image du plan importé : position seulement, l'image est ailleurs */
-  delete st.bg; const b = o.bg; if (isObj(b) && okId(b.id) && near(b.x, b.y, b.W, b.H) && b.W >= 50 && b.H >= 50) { st.bg = {id: b.id, x: b.x, y: b.y, W: b.W, H: b.H, o: Number.isFinite(b.o) ? clamp(b.o, .1, 1) : .8}; if (b.off) st.bg.off = 1; }
+  delete st.ext; if (Number.isFinite(o.ext) && o.ext > T && o.ext <= THICK) st.ext = r2(o.ext);
+  delete st.bg; const b = o.bg; if (isObj(b) && okId(b.id) && near(b.x, b.y, b.W, b.H) && b.W >= 50 && b.H >= 50) { st.bg = {id: b.id, x: b.x, y: b.y, W: b.W, H: b.H, o: Number.isFinite(b.o) ? clamp(b.o, .1, 1) : .8}; if (okId(b.c)) st.bg.c = b.c; if (b.off) st.bg.off = 1; }
   fixOpenings(st); return st;
 }
-const api = {parts, refit, turned, support, riders, copySpot, SOFT, T, r2, uid, rad, clamp, area, orient, edge, edges, perimeter, inside, validRoom, centroid, roomAt, edgeOpenings, doorZone, doorZones, windowZones, freeT, freeCut, behind, openSpot, curtainsOf, moveOpening, setOpening, nudgeOpening, dupOpening, slideEnd, removeRoom, openingWarnings, lostText, marks, hold, takeoff, poly, overlap, clash, fits, warnings, newItem, newOpening, snap, isFree, magnet, family, findSpot,
+const api = {THICK, depth, openDepth, infill, behind, parts, refit, turned, support, riders, copySpot, SOFT, T, r2, uid, rad, clamp, area, orient, edge, edges, perimeter, inside, validRoom, centroid, roomAt, edgeOpenings, doorZone, doorZones, windowZones, freeT, freeCut, behind, openSpot, curtainsOf, moveOpening, setOpening, nudgeOpening, dupOpening, slideEnd, removeRoom, openingWarnings, lostText, marks, hold, takeoff, poly, overlap, clash, fits, warnings, newItem, newOpening, snap, isFree, magnet, family, findSpot,
   unitPrice, finish, WORKS, newExtra, builtIn, lines, totals, settings, rect, newRoom, blank, get, furnish, template, splitEdge, removeCorner, facing, cut, halves, split, overlapArea, roomWarnings, fixOpenings, moveWall, setLength, SHAPES, shape, reshape, sane, saneProduct, saneFinish};
 if (typeof module !== 'undefined') module.exports = api; else root.M = api;
 })(this);
@@ -1628,6 +1658,25 @@ function ink(g, w, h, soft) {
   for (let i = 0; i < 256; i++) { nb += hist[i]; if (!nb || nb === n) continue; sb += i * hist[i]; const d = sb / nb - (sum - sb) / (n - nb), v = nb * (n - nb) * d * d; if (v > best) { best = v; t = i; } }
   t = soft || Math.min(185, Math.max(105, t)); for (let i = 0; i < n; i++) r[i] = r[i] <= t ? 1 : 0; return r;
 }
+/* Plan meublé en couleur : lits, canapés, tables et tapis sont de grands aplats teintés, plus larges qu'un mur. Image grise sans eux, ou null s'il n'y en a pas. */
+function clear(px, w, h, cm) {
+  const n = w * h, g = new Uint8Array(n), soft = new Uint8Array(n), solid = new Uint8Array(n), r = v => Math.max(1, Math.round(v / cm)), hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) hist[g[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000]++;
+  let paper = 255; for (let v = 254; v > 150; v--) if (hist[v] > hist[paper]) paper = v;
+  for (let i = 0; i < n; i++) {
+    const a = px[i * 4], b = px[i * 4 + 1], c = px[i * 4 + 2], tint = Math.max(a, b, c) - Math.min(a, b, c) > 34, v = g[i]; if (v >= paper - 14) continue; if (v <= 88 && !tint) { solid[i] = 1; continue; }
+    /* un gris n'est un aplat que s'il est uni : les bords flous des traits et des hachures n'en sont pas */
+    soft[i] = tint || [1, -1, w, -w].every(d => Math.abs((g[i + d] ?? v) - v) < 44) ? 1 : 0;
+  }
+  /* aplat : ce qui dépasse la largeur d'un mur, petits traits du dessin du meuble compris */
+  const wide = (m, join, size, more) => { const f = join ? fill(m, w, h, join, join) : m, c = erode(f, w, h, size, size), o = dilate(c, w, h, size + more, size + more); for (let i = 0; i < n; i++) o[i] &= f[i]; return o; };
+  const zone = or(wide(soft, r(4), r(19), r(8)), wide(solid, 0, r(27), 0)), edge = dilate(zone, w, h, r(4), r(4)), out = g.slice(); let gone = 0;
+  for (let i = 0; i < n; i++) { if (zone[i]) gone++; if (zone[i] || edge[i] && g[i] > 88) out[i] = paper; }
+  /* restes de contours de meubles : les petits traits qui ne touchent rien d'autre */
+  const {id, L} = regions(out.map(v => v < paper - 40 ? 1 : 0), w, h), hold = new Uint32Array(L.length), room = dilate(edge, w, h, r(4), r(4)); for (let i = 0; i < n; i++) if (id[i] && room[i]) hold[id[i]]++;
+  for (let i = 0; i < n; i++) if (id[i] && hold[id[i]] > .9 * L[id[i]].n) { out[i] = paper; for (const d of [1, -1, w, -w]) if (out[i + d] !== undefined && !id[i + d]) out[i + d] = paper; }
+  out.part = gone / n; return out.part > .01 ? out : null;
+}
 /* Régions d'un masque, voisinage à 4 : numéro par pixel (à partir de 1) et {n, x, y, X, Y} */
 function regions(m, w, h) {
   const id = new Int32Array(w * h), L = [null], q = new Int32Array(w * h);
@@ -1716,16 +1765,19 @@ function scan(wall, w, h, cm) {
   return rooms.filter(r => r && !r.edge && !r.gone).map(r => ({z: r.z, a: count(r.z.m) * cm * cm / 1e4})).filter(r => r.a >= .8 && r.a <= 250);
 }
 /* gris (0-255), cm par pixel → lecture prête ; la meilleure façon de voir les murs passe en premier */
-function read(src, w0, h0, cm) {
+function read(src, w0, h0, cm, exact) {
   const pad = Math.round(130 / cm), w = w0 + 2 * pad, h = h0 + 2 * pad, black = ink(src, w0, h0), dark = new Uint8Array(w * h); for (let y = 0; y < h0; y++) dark.set(black.subarray(y * w0, (y + 1) * w0), (y + pad) * w + pad);   // du vide autour : le dehors
-  const L = walls(dark, w, h, cm).map((m, i) => { const rooms = scan(m, w, h, cm).filter(({z}) => z.x > pad - 6 && z.y > pad - 6 && z.x + z.w < w - pad + 6 && z.y + z.h < h - pad + 6); return {m, i, rooms, a: rooms.reduce((s, r) => s + r.a, 0)}; }), top = Math.max(...L.map(l => l.a));
-  const [A, B] = L; let first = L.find(l => l.a >= .6 * top); if (first === A && B.rooms.length > A.rooms.length && B.a >= .9 * A.a) first = B;
-  return {w, h, cm, pad, pale: () => { const m = ink(src, w0, h0, 238), o = new Uint8Array(w * h); for (let y = 0; y < h0; y++) o.set(m.subarray(y * w0, (y + 1) * w0), (y + pad) * w + pad); return o; }, L: [first, ...L.filter(l => l !== first)]};
+  /* dessin exact (PDF) : tout trait est un mur ou une porte ; les portes sont retirées d'emblée */
+  let L, first; const look = black => { L = walls(black, w, h, cm).map((m, i) => { const rooms = scan(m, w, h, cm).filter(({z}) => z.x > pad - 6 && z.y > pad - 6 && z.x + z.w < w - pad + 6 && z.y + z.h < h - pad + 6); return {m, i, rooms, a: rooms.reduce((s, r) => s + r.a, 0)}; }); const top = Math.max(...L.map(l => l.a)), [A, B] = L; first = L.find(l => l.a >= .6 * top); if (first === A && B.rooms.length > A.rooms.length && B.a >= .9 * A.a) first = B; };
+  const doors = swings(dark, w, h, cm); look(exact ? shut(dark, w, h, cm, doors, true) : dark);
+  /* sans les battants de porte ; sur des murs épais, seulement si les pièces y gagnent des contours plus simples */
+  const thin = first.i > 2, q = !exact && doors.length && shut(dark, w, h, cm, doors, thin); if (q) { const was = [L, first], tidy = l => l.rooms.reduce((s, r) => s + (outline(r.z, cm)?.length || 99), 0); look(q); if (!thin && !(first.rooms.length >= was[1].rooms.length && first.a >= was[1].a && tidy(first) < tidy(was[1]))) [L, first] = was; }
+  return {w, h, cm, pad, dark, doors, exact, pale: () => { const m = ink(src, w0, h0, 238), o = new Uint8Array(w * h); for (let y = 0; y < h0; y++) o.set(m.subarray(y * w0, (y + 1) * w0), (y + pad) * w + pad); return o; }, L: [first, ...L.filter(l => l !== first)]};
 }
 const shift = (P, d) => P && P.map(p => p.map(v => Math.round(v - d)));
 /* Pièce qui contient le point (en pixels), ou null */
 function roomAt(R, x, y) {
-  const {w, h, cm, pad} = R, X = Math.floor(x) + pad, Y = Math.floor(y) + pad, out = z => shift(outline(z, cm), pad * cm); if (!(X >= pad && Y >= pad && X < w - pad && Y < h - pad)) return null;
+  const {w, h, cm, pad} = R, X = Math.floor(x) + pad, Y = Math.floor(y) + pad, out = z => shift(outline(z, cm, R.exact), pad * cm); if (!(X >= pad && Y >= pad && X < w - pad && Y < h - pad)) return null;
   for (const l of R.L) {
     const hit = l.rooms.find(r => has(r.z, X, Y)); if (hit) return out(hit.z);
     for (const half of [60, 80]) { const s = sweep(l.m, w, h, cm, half, 8000); for (const o of s.out) if (!o.edge) { const z = s.mask(o.k); if (has(z, X, Y)) return out(z); } }
@@ -1747,9 +1799,118 @@ function rooms(R) {
   const seen = new Uint8Array(R.w * R.h), out = [];
   R.L.forEach((l, k) => l.rooms.forEach(({z, a}) => {
     if (k && a < 3) return; let n = 0, all = 0; const each = f => { for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) if (z.m[y * z.w + x]) f((y + z.y) * R.w + x + z.x); };
-    if (k) { each(i => { all++; n += seen[i]; }); if (n > .04 * all) return; } each(i => { seen[i] = 1; }); const P = shift(outline(z, R.cm), R.pad * R.cm); if (P) out.push(P);
+    if (k) { each(i => { all++; n += seen[i]; }); if (n > .04 * all) return; } each(i => { seen[i] = 1; }); const P = shift(outline(z, R.cm, R.exact), R.pad * R.cm); if (P) out.push(P);
   }));
   return out;
+}
+
+/* ---------- portes et fenêtres ---------- */
+/* Battant de porte partant de la charnière H (pixels), fermé dans le sens u, ouvert vers v, largeur L (cm) : {s: netteté 0-1, th: angle, r: rayon}. L'arc et le vantail doivent être des traits, pas une zone noircie. */
+function leaf(masks, w, h, cm, H, u, v, L, min = .4) {
+  const near = [0, -1, 1, -2, 2], far = 7 / cm; let best = {s: 0};
+  const hit = (m, x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h ? m[y * w + x] : 0; };
+  /* part encrée d'un trait de n points ; at(i) donne le point et sa normale ; abandon dès que le compte n'y est plus */
+  const P = [0, 0, 0, 0], line = (n, at, need) => { let top = 0; for (const m of masks) { let on = 0, i = 0; for (; i < n; i++) { at(i); const [x, y, a, b] = P; for (const j of near) if (hit(m, x + a * j, y + b * j)) { on++; break; } if (hit(m, x + a * far, y + b * far) && hit(m, x - a * far, y - b * far)) on--; if (on + n - i - 1 < need * n) break; } if (i === n && n) top = Math.max(top, on / n); } return top; };
+  for (const r of [L, L * .95, L * .9, L * 1.05]) for (const th of [90, 75, 60, 45, 32]) {
+    const T = th * Math.PI / 180, R = r / cm, k = (th - 90) * .001, c = Math.cos(T), s = Math.sin(T), step = 2.2 / r, dx = u[0] * c + v[0] * s, dy = u[1] * c + v[1] * s;
+    const arc = line(Math.ceil((T - .14) / step), i => { const g = .1 + i * step, a = Math.cos(g), b = Math.sin(g); P[2] = u[0] * a + v[0] * b; P[3] = u[1] * a + v[1] * b; P[0] = H[0] + P[2] * R; P[1] = H[1] + P[3] * R; }, Math.max(best.s, min)); if (!arc || arc + k <= best.s) continue;
+    const bar = line(Math.ceil(.85 / step), i => { const q = (.12 + i * step) * R; P[0] = H[0] + dx * q; P[1] = H[1] + dy * q; P[2] = v[0] * c - u[0] * s; P[3] = v[1] * c - u[1] * s; }, Math.max(best.s, min)), z = Math.min(arc, bar) + k; if (z > best.s) best = {s: z, th, r};
+  }
+  return best;
+}
+/* Portes et fenêtres battantes, d'un ou deux vantaux, repérées à leur quart de cercle : [{v, a, f, b, s, L}], sur la ligne a (rangée, ou colonne si v), de f à b, L : vantaux */
+function swings(ink, w, h, cm) {
+  const px = v => Math.max(1, Math.round(v / cm)), long = px(12), found = [];
+  for (const v of [0, 1]) {
+    const [N, S, dn, dl] = v ? [w, h, 1, w] : [h, w, w, 1], u = v ? [0, 1] : [1, 0], q = v ? [1, 0] : [0, 1], thick = (i, a) => { let k = 0; for (const s of [-1, 1]) for (let j = 1; a + s * j >= 0 && a + s * j < N && ink[i + s * j * dn] && j < long; j++) k++; return k + 1; };
+    for (let a = 0; a < N; a++) for (let b = 1, last = -1; b < S; b++) {
+      const i = a * dn + b * dl; if (!ink[i]) continue; const f = last, g = b - last - 1; last = b; if (f < 0 || g * cm < 52 || g * cm > 250) continue;
+      /* de part et d'autre : un trait dans l'alignement, ou un mur en travers */
+      const side = (k, s) => { let j = 0; while (j < long && k + s * j >= 0 && k + s * j < S && ink[a * dn + (k + s * j) * dl]) j++; return j >= long || thick(a * dn + k * dl, a) >= Math.min(long, 5); }; if (!side(f, -1) || !side(b, 1)) continue;
+      let top = {s: 0}; const swing = (H, dir, sg, l) => { let o = {s: 0}; for (const t of [0, .045, -.045]) { const U = u.map(x => x * dir), V = q.map(x => x * sg), z = leaf([ink], w, h, cm, v ? [a, H] : [H, a], U.map((x, i) => x + V[i] * t), V.map((x, i) => x - U[i] * t), l, .78); if (z.s > o.s) o = {...z, t}; if (!z.s || z.s > .9) break; } return {...o, H, dir, sg}; }; /* t : mur un peu en biais, le battant l'est aussi */ for (const sg of [-1, 1]) {
+        if (g * cm <= 125) for (const [H, dir] of [[f, 1], [b, -1]]) { const o = swing(H, dir, sg, (g + 1) * cm); if (o.s > top.s) top = {s: o.s, L: [o]}; }
+        if (g * cm > 75) { const L = [swing(f, 1, sg, (g + 1) * cm / 2), swing(b, -1, sg, (g + 1) * cm / 2)], z = Math.min(L[0].s, L[1].s); if (z > top.s) top = {s: z, L}; }
+      }
+      if (top.s < .8) continue; const o = {v, a, f, b, ...top}, twin = found.findIndex(d => d.v === v && Math.abs(d.a - a) < px(14) && Math.abs(d.f + d.b - f - b) < px(50)); if (twin < 0) found.push(o); else if (o.s > found[twin].s) found[twin] = o;
+    }
+  }
+  /* un quart de cercle a deux côtés droits : le bon est celui qui bute sur un mur, l'autre est le vantail ouvert */
+  const pin = (d, o = d.L[0]) => d.v ? [o.a ?? d.a, o.H] : [o.H, o.a ?? d.a], stop = d => { const o = d.L[0], e = o.dir > 0 ? d.b : d.f; let n = 0, all = 0; for (let j = 0; j <= px(9); j++) for (let k = -px(5); k <= px(5); k++) { const p = e + o.dir * j, q = d.a + k, [x, y] = d.v ? [q, p] : [p, q]; all++; if (x >= 0 && y >= 0 && x < w && y < h && ink[y * w + x]) n++; } return n / all; };
+  const swap = d => { const o = d.L[0], l = d.b - d.f, H = d.a; return {v: 1 - d.v, a: o.H, f: o.sg > 0 ? H : H - l, b: o.sg > 0 ? H + l : H, s: d.s, L: [{...o, H, dir: o.sg, sg: o.dir, t: -(o.t || 0)}]}; }, same = (d, e, o) => { const [p, q] = [pin(d), pin(e, o)]; return e.v !== d.v && Math.hypot(p[0] - q[0], p[1] - q[1]) * cm < 22 && d.L[0].dir === o.sg && d.L[0].sg === o.dir; };
+  const two = found.filter(d => d.L.length > 1), one = [], near = (d, e) => e.v === d.v && Math.hypot(pin(d)[0] - pin(e)[0], pin(d)[1] - pin(e)[1]) * cm < 16 && e.L[0].dir === d.L[0].dir && e.L[0].sg === d.L[0].sg, leafs = d => two.some(e => e.L.some(o => same(d, e, o)));
+  for (let d of found) { if (d.L.length > 1 || leafs(d)) continue; const e = swap(d); if (stop(e) > stop(d) + .05) d = e; if (!one.some(e => near(d, e))) one.push(d); }
+  /* deux vantaux face à face, lus séparément sur un mur un peu en biais : une seule ouverture */
+  for (const d of one) { if (d.gone || d.L[0].dir < 0) continue; const e = one.find(e => e.v === d.v && !e.gone && e.L[0].dir < 0 && e.L[0].sg === d.L[0].sg && Math.abs(e.f - d.b) * cm < 20 && Math.abs(e.a - d.a) * cm < 16 && Math.abs((e.b - e.f) / (d.b - d.f) - 1) < .25); if (!e) continue; d.gone = e.gone = 1; two.push({...d, b: e.b, a: Math.round((d.a + e.a) / 2), s: Math.min(d.s, e.s), L: [{...d.L[0], a: d.a}, {...e.L[0], a: e.a}]}); }
+  return [...two, ...one.filter(d => !d.gone && !leafs(d))];
+}
+/* Les battants brouillent la forme des pièces : ils sont effacés et, sur un plan au trait, leur passage est refermé (close) s'il ne l'est pas déjà */
+function shut(ink, w, h, cm, D, close) {
+  const out = ink.slice(), at = (d, p, q) => d.v ? p * w + q : q * w + p, edge = d => d.v ? w : h;
+  for (const d of D) for (const o of d.L) {
+    const R = o.r / cm, T = o.th * Math.PI / 180 + (o.t || 0), base = o.a ?? d.a, dot = (c, e) => { const p = Math.round(o.H + o.dir * c), q = Math.round(base + o.sg * e); return p >= 0 && q >= 0 && p < (d.v ? h : w) && q < (d.v ? w : h) ? at(d, p, q) : -1; };
+    /* le trait est suivi à quelques points près ; un trait épais est un mur, il reste */
+    const put = (c, e, nx, ny, far) => { for (let j = -far; j <= far; j++) { let k = dot(c + nx * j, e + ny * j); if (k < 0 || !ink[k]) continue; let i = j; while (i < j + 7) { const z = dot(c + nx * (i + 1), e + ny * (i + 1)); if (z < 0 || !ink[z]) break; i++; } if (i - j < 6) for (let z = j - 1; z <= i + 1; z++) { const q = dot(c + nx * z, e + ny * z); if (q >= 0) out[q] = 0; } j = i; } };
+    for (let t = 5 / R; t < T; t += .4 / R) put(R * Math.cos(t), R * Math.sin(t), Math.cos(t), Math.sin(t), 3); 
+    /* le vantail : la droite la plus encrée au voisinage de sa position théorique */
+    const nx = -Math.sin(T), ny = Math.cos(T), run = (f, end = R + 4) => { for (let r = 4; r < end; r += .7) f(r, r / R); }; let bar = [0, 0], most = 0; for (let p = -6; p <= 6; p++) for (let q = -7; q <= 7; q++) { let n = 0; run((r, z) => { const g = p + (q - p) * z; for (const e of [0, 1, -1]) { const k = dot(r * Math.cos(T) + nx * (g + e), r * Math.sin(T) + ny * (g + e)); if (k >= 0 && ink[k]) { n += e ? .9 : 1; break; } } }, R - 2); n -= Math.abs(p) * 3 + Math.abs(q); if (n > most) { most = n; bar = [p, q]; } }
+    run((r, z) => { const g = bar[0] + (bar[1] - bar[0]) * z; put(r * Math.cos(T) + nx * g, r * Math.sin(T) + ny * g, nx, ny, 2); });
+  }
+  if (close) for (const d of D) {
+    let ok = false; for (let q = d.a - Math.round(12 / cm); q <= d.a + 12 / cm && !ok; q++) { if (q < 1 || q >= edge(d) - 1) continue; let n = 0; for (let p = d.f; p <= d.b; p++) if (ink[at(d, p, q)] || ink[at(d, p, q - 1)] || ink[at(d, p, q + 1)]) n++; ok = n >= .92 * (d.b - d.f + 1); }
+    if (!ok) for (let p = d.f; p <= d.b; p++) for (const k of [0, 1]) out[at(d, p, Math.min(edge(d) - 1, d.a + k))] = 1;
+  }
+  return out;
+}
+/* Pièces (contours en cm de l'image, sens horaire) → ouvertures {room, edge, t, w, k, flip, out}, k : door, entry, window, bay, gap.
+   Le long de chaque mur, on repère les lignes qui le dessinent : là où elles s'interrompent il y a un vide, là où un trait fin court au milieu il y a un vitrage. */
+function openings(R, rooms) {
+  const {cm, pad, w, h, dark} = R, pale = R.pale1 ??= R.pale(), out = [], ext = [], bit = (m, x, y) => { const i = Math.round(x / cm) + pad, j = Math.round(y / cm) + pad; return i >= 0 && j >= 0 && i < w && j < h ? m[j * w + i] : 0; };
+  const sides = rooms.map(P => P.map((a, i) => { const b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return {a, l, u, n: [u[1], -u[0]]}; }));   // n : vers l'extérieur de la pièce
+  /* distance à la pièce d'en face, au milieu d'un vide ; Infinity si le mur donne dehors */
+  const facing = (r, e, t) => { let best = Infinity; const x = e.a[0] + e.u[0] * t, y = e.a[1] + e.u[1] * t; sides.forEach((S, k) => { if (k !== r) for (const f of S) { if (f.u[0] * e.u[0] + f.u[1] * e.u[1] > -.98) continue; const d = (f.a[0] - x) * e.n[0] + (f.a[1] - y) * e.n[1], q = (x - f.a[0]) * f.u[0] + (y - f.a[1]) * f.u[1]; if (d > 2 && d < best && q > 0 && q < f.l) best = d; } }); return best; };
+  sides.forEach((S, room) => S.forEach((e, edge) => {
+    if (e.l < 55) return; const N = Math.floor(e.l / cm), at = (m, t, d) => bit(m, e.a[0] + e.u[0] * t + e.n[0] * d, e.a[1] + e.u[1] * t + e.n[1] * d), col = i => (i + .5) * cm;
+    /* fond du mur : pièce d'en face, sinon épaisseur lue */
+    const deep = []; for (let i = 0; i < N; i += 3) { const f = facing(room, e, col(i)); if (f <= 60) { deep.push(f); continue; } let d = -8, end = 0; for (; d < 60; d += cm) { if (at(R.L[0].m, col(i), d)) end = d; else if (end ? d - end > 4 : d > 30) break; } if (end) { deep.push(end + cm); if (f > 200) ext.push(end + cm); } }
+    if (!deep.length) return; deep.sort((a, b) => a - b); const D = Math.min(60, deep[Math.floor(deep.length * .6)]), d0 = -8, K = Math.ceil((D + 5 - d0) / cm), dep = k => d0 + k * cm;
+    const G = Array.from({length: K}, (_, k) => { const r = new Uint8Array(N); for (let i = 0; i < N; i++) r[i] = at(dark, col(i), dep(k)); return r; }), cov = G.map(r => r.reduce((s, v) => s + v, 0) / N), top = Math.max(...cov); if (top < .25) return;
+    const rows = cov.map((c, k) => k).filter(k => cov[k] >= top * .62), gap = new Uint8Array(N); for (let i = 0; i < N; i++) { let n = 0; for (const k of rows) n += G[k][i]; gap[i] = n <= rows.length * .4 ? 1 : 0; }
+    const spans = (m, hole) => { const L = []; for (let i = 0; i < N;) { if (!m[i]) { i++; continue; } let j = i; while (j < N && m[j]) j++; const p = L.at(-1); if (p && (i - p[1]) * cm < hole) p[1] = j; else L.push([i, j]); i = j; } return L; };
+    const found = spans(gap, 3.5).map(([a, b]) => ({a: a * cm, b: b * cm, open: 1})).filter(g => g.b - g.a >= 45 && g.b - g.a <= 420);
+    /* vitrage d'un mur creux : trait continu, blanc de part et d'autre, à l'intérieur du mur */
+    const lo = Math.min(...rows), hi = Math.max(...rows), s = Math.max(2, Math.round(2.5 / cm)), post = i => { for (let j = i - 3; j <= i + 3; j++) { if (j < 0 || j >= N) continue; let n = 0; for (let q = lo; q <= hi; q++) n += G[q][j]; if (n >= .7 * (hi - lo + 1)) return true; } return false; }; if ((hi - lo) * cm > 7) for (let k = lo + s + 1; k < hi - s; k++) { const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = G[k][i] && !G[k - s][i] && !G[k + s][i] ? 1 : 0; for (const [a, b] of spans(m, 6)) { const A = a * cm, B = b * cm; let n = 0; for (let i = a; i < b; i++) n += m[i]; if (B - A < 38 || B - A > 420 || n < .85 * (b - a) || B - A > .97 * e.l) continue; if (!post(a) || !post(b - 1)) continue;      // un vitrage tient entre deux montants
+        const o = found.find(o => Math.min(o.b, B) - Math.max(o.a, A) > .4 * Math.min(o.b - o.a, B - A)); if (!o) found.push({a: A, b: B}); else if (!o.open) { o.a = Math.min(o.a, A); o.b = Math.max(o.b, B); } } }
+    /* mur hachuré : une fenêtre est un tronçon resté blanc */
+    if (hi - lo > 2) { const deepRows = []; for (let k = lo + 2; k <= hi - 2; k++) deepRows.push(k); if (!deepRows.length) deepRows.push((lo + hi) >> 1); const full = deepRows.reduce((s, k) => s + cov[k], 0) / deepRows.length; if (full > .1 && full < .7) { const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = deepRows.every(k => !G[k][i]) ? 1 : 0; for (const [a, b] of spans(m, 0)) { const A = a * cm, B = b * cm; if (B - A >= 45 && B - A <= 320 && A > 6 && B < e.l - 6 && post(a) && post(b - 1) && !found.some(o => Math.min(o.b, B) > Math.max(o.a, A))) found.push({a: A, b: B, glass: 1}); } } }
+    /* mur au trait simple : la fenêtre est un rectangle fermé qui dépasse vers le dehors */
+    if ((hi - lo) * cm < 7 && facing(room, e, e.l / 2) > 200) { const K2 = Math.ceil(32 / cm), row = Array.from({length: K2 + s}, (_, k) => Uint8Array.from({length: N}, (_, i) => at(dark, col(i), (k + 1) * cm + dep(hi)))); for (let k = K2 - 1; k * cm > 5; k--) { for (const [a, b] of spans(row[k], 3)) { const A = a * cm, B = b * cm; if (B - A < 40 || B - A > 320 || B - A > .97 * e.l || found.some(o => Math.min(o.b, B) > Math.max(o.a, A))) continue; const cap = i => { let n = 0; for (let j = 1; j < k; j++) if ([-2, -1, 0, 1, 2].some(d => row[j][i + d])) n++; return n > .8 * (k - 1); }; if (cap(a + 1) && cap(b - 2)) { found.push({a: A, b: B, glass: 1}); } } } }
+    for (const o of found) {
+      const W = o.b - o.a, mid = (o.a + o.b) / 2, f = facing(room, e, mid), outside = f > 200, back = f <= 60 ? f : D;
+      const swing = (a, b, face, sg) => face.reduce((best, d) => { const q = leaf([dark, pale], w, h, cm, [(e.a[0] + e.u[0] * a + e.n[0] * d) / cm + pad, (e.a[1] + e.u[1] * a + e.n[1] * d) / cm + pad], e.u.map(v => v * Math.sign(b - a)), e.n.map(v => v * sg), Math.abs(b - a)); return q.s > best.s ? q : best; }, {s: 0});
+      let door = {s: 0}; for (const sg of [-1, 1]) for (const [a, b, flip] of [[o.a, o.b, 0], [o.b, o.a, 1]]) { const q = swing(a, b, sg < 0 ? [0, 3, -3, back / 2, Math.max(0, back - 6)] : [back, back - 3, back + 3, back / 2, 6], sg); if (q.s > door.s) door = {...q, flip, out: sg > 0 ? 1 : 0}; }
+      let glass = o.glass || 0; for (let k = 0; k < K; k++) { let n = 0; for (let i = Math.ceil(o.a / cm) + 2; i < o.b / cm - 2; i++) n += at(pale, col(i), dep(k)); glass = Math.max(glass, n / (W / cm - 4)); }
+      const swings = door.s > .62 && W >= 55 && W <= 135; let k;
+      /* dessin exact : une ouverture sans battant tient entre deux montants, loin des angles */
+      const seen = R.exact && R.doors.some(d => d.L.some(l => { const q = d.v ? [l.a ?? d.a, l.H] : [l.H, l.a ?? d.a]; return [o.a, o.b].some(t => Math.hypot(e.a[0] + e.u[0] * t - (q[0] - pad) * cm, e.a[1] + e.u[1] * t - (q[1] - pad) * cm) < 25); }));
+      if (R.exact && outside && (!swings || seen) && (W < 55 && R.doors.length > 3 || o.a < 6 || o.b > e.l - 6 || !post(Math.round(o.a / cm)) || !post(Math.round(o.b / cm) - 1))) continue;
+      /* un mur plein juste derrière : ce n'est pas une ouverture sur le dehors */
+      if (outside) { let n = 0, all = 0; for (let i = Math.ceil(o.a / cm); i < o.b / cm; i++, all++) { let run = 0; for (let d = back + 6; d < back + 50 && run * cm < 9; d += cm) run = at(dark, col(i), d) ? run + 1 : 0; if (run * cm >= 9) n++; } if (n > .5 * all) continue; }
+      if (outside) k = (swings || door.s > .42) && W >= 72 && W <= 135 && o.open ? 'entry' : W >= 180 ? 'bay' : glass > .6 || swings ? 'window' : W >= 72 && W <= 110 ? 'entry' : W <= 300 && o.open && glass > .3 ? 'window' : null; else k = !o.open ? null : swings ? 'door' : W >= 60 && W <= 300 ? 'gap' : null;
+      if (k) out.push({room, edge, t: o.a, w: W, k, flip: swings || k === 'entry' ? door.flip || 0 : 0, out: swings || k === 'entry' ? door.out || 0 : 0, s: +door.s.toFixed(2), glass: +glass.toFixed(2)});
+    }
+  }));
+  /* battants reconnus à leur arc : plus sûrs que la lecture du mur, qu'ils remplacent au même endroit */
+  for (const d of R.doors) {
+    const W = (d.b - d.f + 1) * cm, m = (d.f + d.b) / 2, c = (d.v ? [d.a, m] : [m, d.a]).map(p => (p - pad) * cm), hinge = d.L.length > 1 ? c : (d.v ? [d.a, d.L[0].H] : [d.L[0].H, d.a]).map(p => (p - pad) * cm), side = d.v ? [d.L[0].sg, 0] : [0, d.L[0].sg]; let mine = [];
+    sides.forEach((S, room) => S.forEach((e, edge) => { if (Math.abs(e.u[d.v ? 1 : 0]) < .985 || e.l < W * .8) return; const x = c[0] - e.a[0], y = c[1] - e.a[1], q = x * e.n[0] + y * e.n[1], t = x * e.u[0] + y * e.u[1]; if (t < W * .35 || t > e.l - W * .35) return; const f = facing(room, e, t); if (q < -14 || q > (f <= 60 ? f + 14 : 45)) return; mine.push({room, edge, q: Math.abs(q), t: Math.max(0, Math.min(e.l - W, t - W / 2)), f, e}); }));
+    if (!mine.length) continue; const inner = mine.some(o => o.f <= 60); if (!inner) mine = [mine.sort((a, b) => a.q - b.q)[0]];
+    for (const {room, edge, t, f, e} of mine) {
+      for (let i = out.length - 1; i >= 0; i--) { const o = out[i]; if (o.room === room && o.edge === edge && Math.min(o.t + o.w, t + W) - Math.max(o.t, t) > .3 * Math.min(o.w, W)) out.splice(i, 1); }
+      const outside = f > 200, two = d.L.length > 1, k = outside ? two || W < 72 ? 'window' : 'entry' : 'door', h = (hinge[0] - e.a[0]) * e.u[0] + (hinge[1] - e.a[1]) * e.u[1];
+      out.push({room, edge, t, w: W, k, two: two ? 1 : 0, flip: !two && h > t + W / 2 ? 1 : 0, out: side[0] * e.n[0] + side[1] * e.n[1] > 0 ? 1 : 0, s: 1 + d.s, glass: 0});
+    }
+  }
+  ext.sort((a, b) => a - b); out.ext = ext[ext.length >> 1] || 0; return out;
 }
 
 /* ---------- contour ---------- */
@@ -1766,10 +1927,20 @@ function simplify(P, eps) {
   let j = 0, best = -1; P.forEach((p, i) => { const d = Math.hypot(p[0] - P[0][0], p[1] - P[0][1]); if (d > best) { best = d; j = i; } });
   const go = (a, b) => { const k = far(a, b); return k < 0 ? [a] : [...go(a, k), ...go(k, b)]; }; return [...go(0, j), ...go(j, P.length)].map(i => P[i % P.length]);
 }
-/* Contour → angles en cm : les murs presque droits le deviennent, les décrochements de moins de 9 cm disparaissent */
-function outline(z, cm) {
-  let P = simplify(border(z.m, z.w, z.h), 6 / cm).map(p => [(p[0] + z.x) * cm, (p[1] + z.y) * cm]); if (P.length < 3) return null;
-  const sides = () => P.map((a, i) => { const b = P[(i + 1) % P.length], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y), t = Math.min(.21, .05 + 6 / l); return {a, b, l, k: Math.abs(y) <= l * t ? 'h' : Math.abs(x) <= l * t ? 'v' : 'd'}; });
+/* Long mur en biais : les petites cassures de moins de 8 cm sont tendues d'un angle à l'autre */
+function taut(P) {
+  for (let on = true; on && P.length > 4;) { on = false;
+    for (let m = 3; m > 0 && !on; m--) for (let i = 0; i < P.length && !on; i++) {
+      const n = P.length; if (n - m < 3) break; const a = P[i], b = P[(i + m + 1) % n], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y); if (l < 120 || Math.min(Math.abs(x), Math.abs(y)) < 4) continue; let ok = true, p = a;
+      for (let k = 1; k <= m + 1 && ok; k++) { const q = P[(i + k) % n], u = q[0] - p[0], v = q[1] - p[1], d = Math.hypot(u, v); if (k <= m && Math.abs((q[0] - a[0]) * y - (q[1] - a[1]) * x) / l > 8) ok = false; if (u * x + v * y < -4 * l || d > 14 && Math.abs(u * y - v * x) > .1 * d * l) ok = false; p = q; }
+      if (ok) { const drop = new Set(Array.from({length: m}, (_, k) => (i + 1 + k) % n)); P = P.filter((_, k) => !drop.has(k)); on = true; }
+    } }
+  return P;
+}
+/* Contour → angles en cm : les murs presque droits le deviennent (sauf dessin exact : un mur en biais l'est vraiment), les décrochements de moins de 9 cm disparaissent */
+function outline(z, cm, exact) {
+  let P = simplify(border(z.m, z.w, z.h), (exact ? 3.5 : 6) / cm).map(p => [(p[0] + z.x) * cm, (p[1] + z.y) * cm]); if (P.length < 3) return null; if (exact) P = taut(P);
+  const sides = () => P.map((a, i) => { const b = P[(i + 1) % P.length], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y), t = exact ? 4 / l : Math.min(.21, .05 + 6 / l); return {a, b, l, k: Math.abs(y) <= l * t ? 'h' : Math.abs(x) <= l * t ? 'v' : 'd'}; });
   let S = sides().map(s => ({...s, c: s.k === 'h' ? (s.a[1] + s.b[1]) / 2 : s.k === 'v' ? (s.a[0] + s.b[0]) / 2 : 0}));
   const len = (a, b, k) => Math.abs(k === 'h' ? b[0] - a[0] : b[1] - a[1]);
   for (let on = true; on && S.length > 3;) {
@@ -1795,7 +1966,7 @@ function outline(z, cm) {
   P = P.filter((p, i) => { const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length]; return (p[0] - a[0]) * (b[1] - p[1]) !== (p[1] - a[1]) * (b[0] - p[0]); });
   return P.length > 2 ? P : null;
 }
-const api = {homography, quadOk, ratio, warpSize, warp, ink, read, rooms, lining, roomAt, dilate, regions, border, simplify, outline};
+const api = {homography, quadOk, ratio, warpSize, warp, ink, clear, read, rooms, openings, lining, roomAt, dilate, regions, border, simplify, outline};
 if (typeof module !== 'undefined') module.exports = api; else root.TRACE = api;
 })(this);
 </script><script>/* Lecture des textes d'un plan : cotes, surfaces et noms de pièces, puis échelle déduite des cotes. Calculs purs ; la reconnaissance des lettres est fournie de l'extérieur. */
@@ -1847,6 +2018,7 @@ function parse(s) {
   m = t.match(/(\d{1,2}\.\d{1,2})\s*m?\s*[x×*]\s*(\d{1,2}\.\d{1,2})/); if (m) return {pair: [num(m[1]), num(m[2])]};
   m = t.match(/^\D{0,2}(\d{1,2})\s*m\s*(\d{2})\D{0,2}$/); if (m) return {len: [+m[1] * 100 + +m[2]]};
   m = t.match(/^\D{0,2}(\d{1,2}\.\d{1,3})\s*(m|cm)?\D{0,2}$/); if (m) return {len: [m[2] === 'cm' ? +m[1] : num(m[1])]};
+  m = t.match(/^(\d{3,4}\.\d)\s*(cm)?$/); if (m) return {len: [+m[1]]};
   m = t.match(/^\D{0,1}(\d{2,5})\s*(mm|cm|m)?\D{0,1}$/); if (m) { const v = +m[1]; return {len: m[2] === 'mm' ? [v / 10] : m[2] === 'cm' ? [v] : v >= 2500 ? [v / 10, v] : v >= 100 ? [v, v / 10] : [v]}; }
   return null;
 }
@@ -1923,6 +2095,15 @@ function* texts(gray, w, h, ocr, max = 500) {
   }
   return out;
 }
+/* Textes d'un PDF, exacts : items de pdf.js + matrice de la page → même forme que texts(). Les morceaux d'une même ligne sont recollés. */
+function typed(items, [a, b, c, d, e, f]) {
+  const L = []; for (const i of items) {
+    if (!i.str?.trim()) continue; const m = i.transform, x = a * m[4] + c * m[5] + e, y = b * m[4] + d * m[5] + f, ux = a * m[0] + c * m[1], uy = b * m[0] + d * m[1], z = Math.hypot(ux, uy) || 1, q = {s: i.str, x, y, u: [ux / z, uy / z], z: Math.hypot(a * m[2] + c * m[3], b * m[2] + d * m[3]), l: i.width * Math.hypot(a, b)};
+    const p = L.findLast(p => { const g = (q.x - p.x) * p.u[0] + (q.y - p.y) * p.u[1] - p.l, h = Math.abs((q.x - p.x) * p.u[1] - (q.y - p.y) * p.u[0]); return p.u[0] * q.u[0] + p.u[1] * q.u[1] > .99 && h < p.z * .45 && g > -p.z * .4 && g < p.z * .7; });
+    if (p) { const g = (q.x - p.x) * p.u[0] + (q.y - p.y) * p.u[1] - p.l; p.s += (g > p.z * .18 && !/\s$/.test(p.s) ? ' ' : '') + q.s; p.l = Math.max(p.l, g + p.l + q.l); } else L.push(q);
+  }
+  return L.map(q => { const t = q.z * .72, v = Math.abs(q.u[1]) > Math.abs(q.u[0]) ? 1 : 0, P = [[0, 0], [q.l, 0], [0, t], [q.l, t]].map(([g, h]) => [q.x + q.u[0] * g + q.u[1] * h, q.y + q.u[1] * g - q.u[0] * h]), X = P.map(p => p[0]), Y = P.map(p => p[1]), x = Math.min(...X), y = Math.min(...Y), s = q.s.trim(); return {x, y, w: Math.max(...X) - x, h: Math.max(...Y) - y, t, v, s, c: 99, p: parse(s), name: name(s)}; });
+}
 /* Rectangles à effacer avant de chercher les murs : textes et lignes de cotes, sans toucher aux traits qui les croisent */
 function wipe(ink, w, h, texts, dims = []) {
   const T = texts.filter(z => z.p && z.c > 40 || z.name || z.c > 85 && /[a-z]{3}/i.test(z.s)).map(z => [z.x - 2, z.y - 2, z.w + 4 + (z.v ? 0 : z.t * .7), z.h + 4].map(Math.round)), D = [], seen = new Set();
@@ -1948,7 +2129,7 @@ function label(Z) {
   const N = Z.filter(z => z.name).sort((a, b) => b.t * (b.c + 50) - a.t * (a.c + 50)).map(z => z.name); if (!N.length) { const L = Z.filter(z => !z.p && !z.v && z.c > 60 && /[a-zà-ÿ]{2}/i.test(z.s)).sort((a, b) => a.x - b.x), a = L[0], b = L[1]; return L.length === 2 && Math.abs(a.y + a.h - b.y - b.h) < a.t ? name(a.s + ' ' + b.s) : null; }
   if (N.some(n => n.type === 'Séjour') && N.some(n => n.type === 'Cuisine')) return {type: 'Séjour', name: 'Séjour cuisine'}; return N[0];
 }
-const api = {overall, wipe, score, label, snap, texts, words, crop, parse, name, lines, marks, scale};
+const api = {typed, overall, wipe, score, label, snap, texts, words, crop, parse, name, lines, marks, scale};
 if (typeof module !== 'undefined') module.exports = api; else root.COTES = api;
 })(this);
 </script><script>/* Lecture des classeurs Excel (.xlsx, .xlsm) sans dépendance : archive ZIP puis XML → [{name, rows}], nombres en Number. */
@@ -2240,7 +2421,7 @@ const Plan = (() => {
   const upright = a => { a = (a + 360) % 360; return a > 90 && a <= 270 ? a - 180 : a; };
 
   function opening(st, o, sel) {
-    const R = st.rooms.find(r => r.id === o.room), e = M.edge(R, o.edge), T = M.T, w = o.p.w, x = e.a[0] + e.u[0] * o.t, y = e.a[1] + e.u[1] * o.t, a = Math.atan2(e.u[1], e.u[0]) * 180 / Math.PI;
+    const R = st.rooms.find(r => r.id === o.room), e = M.edge(R, o.edge), T = M.openDepth(st, o), w = o.p.w, x = e.a[0] + e.u[0] * o.t, y = e.a[1] + e.u[1] * o.t, a = Math.atan2(e.u[1], e.u[0]) * 180 / Math.PI;
     let s = `<rect x="0" y="${-T - .5}" width="${w}" height="${T + 1}" class="hole"/>`;
     if (o.p.k === 'window' || o.p.k === 'bay') s += `<rect x="0" y="${-T + 2}" width="${w}" height="${T - 4}" class="glass"/><path d="M0 ${-T / 2}H${w}${o.p.k === 'bay' ? `M${w / 2} ${-T}V0` : ''}" class="ol"/>`;
     else if (o.p.k === 'slide') s += `<rect x="${(M.slideEnd(st, o) ? 1 : -1) * w * .85}" y="1" width="${w}" height="4.5" rx="1" class="leafd"/>`;
@@ -2300,7 +2481,7 @@ const Plan = (() => {
     put(Ld, `<pattern id="gr" width="100" height="100" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" class="dot"/></pattern>` + fl.map(f => { const o = Kit.floorCanvas(f), s = o.size * 100; return `<pattern id="fl-${f.id}" width="${s}" height="${s}" patternUnits="userSpaceOnUse"><image href="${o.url}" width="${s + .5}" height="${s + .5}" preserveAspectRatio="none"/></pattern>`; }).join('') + st.rooms.map(r => `<clipPath id="cp-${r.id}"><path d="${path(r.pts)}"/></clipPath>`).join(''));
     const gp = Ld.querySelector('#gr'), gs = g * V.s; gp.setAttribute('width', gs); gp.setAttribute('height', gs); gp.setAttribute('x', V.x % gs); gp.setAttribute('y', V.y % gs);
     Lg.setAttribute('width', b.width); Lg.setAttribute('height', b.height); Lg.setAttribute('fill', 'url(#gr)'); root.setAttribute('transform', `translate(${V.x} ${V.y}) scale(${V.s})`); backdrop(st.bg);
-    put(Lr, `<g class="wsh">${st.rooms.map(r => `<path d="${path(r.pts)}" stroke-width="${M.T * 2 + 26}"/><path d="${path(r.pts)}" stroke-width="${M.T * 2 + 14}"/>`).join('')}</g>` + st.rooms.map(r => `<path d="${path(r.pts)}" class="wall" stroke-width="${M.T * 2}"/>`).join('')
+    put(Lr, `<g class="wsh">${st.rooms.map(r => `<path d="${path(r.pts)}" stroke-width="${M.T * 2 + 26}"/><path d="${path(r.pts)}" stroke-width="${M.T * 2 + 14}"/>`).join('')}</g>` + st.rooms.map(r => `<path d="${path(r.pts)}" class="wall" stroke-width="${M.T * 2}"/>`).join('') + (mass => mass.length ? `<path class="mass" d="${mass.map(([x, y, w, h]) => `M${x - .4} ${y - .4}h${w + .8}v${h + .8}h${-w - .8}z`).join('')}"/>` : '')(M.infill(st).mass)
       + st.rooms.map(r => `<path d="${path(r.pts)}" class="fl" data-r="${r.id}"${M.finish(r.floor, st) ? ` style="fill:url(#fl-${r.floor})"` : ''}/><g clip-path="url(#cp-${r.id})" class="ish">${[44, 26, 12].map(w => `<path d="${path(r.pts)}" stroke-width="${w}"/>`).join('')}</g>${sel?.id === r.id ? `<path d="${path(r.pts)}" class="rsel"/>` : ''}`).join('') + st.openings.map(o => opening(st, o, sel?.id === o.id)).join(''));
     items(st, sel, new Set(App.warns.flatMap(w => w.ids)));
 
@@ -2533,7 +2714,7 @@ const Plan = (() => {
 </script><script>/* Vue 3D (three.js, chargé à la première ouverture). Plan (x, y) en cm → scène (x, z) en m. */
 const View3D = (() => {
   const box = document.getElementById('view3d'); let ready, ren, scene, cam, world, sun, active = false, dirty = true, need = true, top = false;
-  const O = {az: .5, pol: .82, r: 12, t: [3, 0, 3]}, walls = [], leaves = new Map(), nodes = new Map();
+  const O = {az: .5, pol: .82, r: 12, t: [3, 0, 3]}, walls = [], blocks = [], leaves = new Map(), nodes = new Map();
   const place = (G, it) => { G.position.set(it.x / 100, it.z / 100, it.y / 100); G.rotation.y = -M.rad(it.r); };
 
   const {mesh, std, floorMat} = Kit;
@@ -2566,11 +2747,19 @@ const View3D = (() => {
   function build() {
     if (walk && !App.st.rooms.some(r => M.inside([walk.p[0] * 100, walk.p[1] * 100], r.pts)) && !free(...walk.p)) quit();
     if (world) { scene.remove(world); Kit.clean(world); }
-    world = new THREE.Group(); walls.length = 0; leaves.clear(); nodes.clear(); const st = App.st;
+    world = new THREE.Group(); walls.length = blocks.length = 0; leaves.clear(); nodes.clear(); const st = App.st;
     for (const r of st.rooms) {
       const f = mesh(new THREE.ShapeGeometry(new THREE.Shape(r.pts.map(p => new THREE.Vector2(p[0] / 100, p[1] / 100)))), floorMat(M.finish(r.floor, st)), 0, 0, 0, false); f.rotation.x = Math.PI / 2; f.userData.room = r.id; world.add(f); if (walk) { const p = f.clone(); p.userData = {}; p.material = std(M.finish(r.ceil, st)?.col || '#f7f5f3', {roughness: .95, side: THREE.DoubleSide, emissive: M.finish(r.ceil, st)?.col || '#f7f5f3', emissiveIntensity: evening ? .04 : .55}); p.position.y = r.h / 100; p.castShadow = false; p.receiveShadow = false; world.add(p); }
       M.edges(r).forEach(e => world.add(wallGroup(st, r, e)));
     }
+    /* murs épais : le plein entre deux pièces, visible avec l'un des murs qui le bordent */
+    const {mass, holes} = M.infill(st), stone = std('#f5f1f1', {roughness: .9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2}), over = (a, b, c, d) => Math.min(b, d) - Math.max(a, c);
+    const block = ([x, y, w, d], y0, y1) => {
+      const K = walls.map(q => { const {a, b, n} = q.e, v = Math.abs(n[0]) > .5 ? 0 : 1, f = a[v], l = over(Math.min(a[1 - v], b[1 - v]), Math.max(a[1 - v], b[1 - v]), v ? x : y, v ? x + w : y + d), lo = v ? y : x, hi = lo + (v ? d : w); return {q, l, on: Math.abs(f - (n[v] > 0 ? hi : lo)) < 3}; }).filter(k => k.on && k.l > -14); if (y1 - y0 < .01) return;
+      const near = K.filter(k => k.l > Math.min(20, .5 * Math.max(w, d))), r = K.length ? Math.min(...K.map(k => App.st.rooms.find(z => z.id === k.q.room).h)) / 100 : 2.5, top = Math.min(y1, r) - .002; if (top <= y0) return;
+      const q = mesh(new THREE.BoxGeometry(w / 100, top - y0, d / 100), stone, (x + w / 2) / 100, (top + y0) / 2, (y + d / 2) / 100); world.add(q); blocks.push({G: q, B: (near.length ? near : K).map(k => k.q)});
+    };
+    for (const m of mass) block(m, 0, 99); for (const {r, o} of holes) { block(r, 0, o.p.z / 100); block(r, (o.p.z + o.p.h) / 100, 99); }
     for (const it of st.items) { const g = Kit.furniture(it, (M.roomAt(st, it.x, it.y)?.h || 250) / 100); place(g, it); nodes.set(it.id, g); world.add(g); hung(g, it); }
     mood(); bulbs(); scene.add(world); dirty = false; last = ''; const b = box3(), R = Math.max(4, Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 + 2);
     sun.target.position.set((b[0] + b[2]) / 2, 0, (b[1] + b[3]) / 2); sun.position.copy(sun.target.position).add(new THREE.Vector3(-7, 15, 8)); Object.assign(sun.shadow.camera, {left: -R, right: R, top: R, bottom: -R, near: 1, far: 40}); sun.shadow.camera.updateProjectionMatrix(); outline();
@@ -2608,9 +2797,9 @@ const View3D = (() => {
 
   const hides = w => { const r = App.st.rooms.find(q => q.id === w.room); if (!r) return false; const L = w.e.len / 100, u = w.e.u, n = w.n, q = r.pts; w.back ??= (() => { const S = [], X = q.map(p => p[0]), Y = q.map(p => p[1]); for (let x = Math.min(...X) + 20; x < Math.max(...X); x += 40) for (let y = Math.min(...Y) + 20; y < Math.max(...Y); y += 40) if (M.inside([x, y], q) && (x / 100 - w.p[0]) * n[0] + (y / 100 - w.p[1]) * n[1] < -.1) S.push([x / 100, y / 100]); return S; })(); if (!w.back.length) return false; const C = cam.position, H = r.h / 100, dc = (C.x - w.p[0]) * n[0] + (C.z - w.p[1]) * n[1]; let k = 0; for (const [x, z] of w.back) { const ds = (x - w.p[0]) * n[0] + (z - w.p[1]) * n[1], t = dc / (dc - ds), X = C.x + (x - C.x) * t - w.p[0], Z = C.z + (z - C.z) * t - w.p[1], a = X * u[0] + Z * u[1], y = C.y * (1 - t); if (a > 0 && a < L && y > 0 && y < H) k++; } return k > 2; };
   function aim() {
-    if (walk) { cam.position.set(walk.p[0], EYE, walk.p[1]); cam.up.set(0, 1, 0); cam.rotation.set(walk.pit, walk.yaw, 0, 'YXZ'); cam.updateMatrixWorld(); for (const w of [...walls.map(w => w.G), ...[...leaves.values()].map(l => l.g)]) w.visible = true; for (const g of nodes.values()) g.visible = true; if (last !== 'walk') { last = 'walk'; ren.shadowMap.needsUpdate = true; } return; }
+    if (walk) { cam.position.set(walk.p[0], EYE, walk.p[1]); cam.up.set(0, 1, 0); cam.rotation.set(walk.pit, walk.yaw, 0, 'YXZ'); cam.updateMatrixWorld(); for (const w of [...walls.map(w => w.G), ...blocks.map(b => b.G), ...[...leaves.values()].map(l => l.g)]) w.visible = true; for (const g of nodes.values()) g.visible = true; if (last !== 'walk') { last = 'walk'; ren.shadowMap.needsUpdate = true; } return; }
     const pol = top ? .001 : O.pol, s = Math.sin(pol); cam.position.set(O.t[0] + O.r * s * Math.sin(O.az), O.t[1] + O.r * Math.cos(pol), O.t[2] + O.r * s * Math.cos(O.az)); cam.up.set(top ? -Math.sin(O.az) : 0, top ? 0 : 1, top ? -Math.cos(O.az) : 0); cam.lookAt(...O.t); cam.updateMatrixWorld();
-    let k = ''; for (const w of walls) { w.G.visible = top || (cam.position.x - w.p[0]) * w.n[0] + (cam.position.z - w.p[1]) * w.n[1] > 0 && !hides(w); k += +w.G.visible; } for (const l of leaves.values()) l.g.visible = l.walls.some(w => w.G.visible); for (const g of nodes.values()) g.visible = !g.userData.wall || g.userData.wall.G.visible;
+    let k = ''; for (const w of walls) { w.G.visible = top || (cam.position.x - w.p[0]) * w.n[0] + (cam.position.z - w.p[1]) * w.n[1] > 0 && !hides(w); k += +w.G.visible; } for (const b of blocks) b.G.visible = top || b.B.some(w => w.G.visible); for (const l of leaves.values()) l.g.visible = l.walls.some(w => w.G.visible); for (const g of nodes.values()) g.visible = !g.userData.wall || g.userData.wall.G.visible;
     if (k !== last) { last = k; ren.shadowMap.needsUpdate = true; }
   }
   /* Cadre l'ensemble du logement dans l'image */
@@ -3050,9 +3239,9 @@ const Scan = (() => {
   const grey = (c, w = c.width, h = c.height) => { const d = c.getContext('2d').getImageData(0, 0, w, h).data, g = new Uint8Array(w * h); for (let k = 0; k < g.length; k++) g[k] = d[k * 4] * .3 + d[k * 4 + 1] * .59 + d[k * 4 + 2] * .11; return g; };
   /* Plan → {texts, fit} : textes lus et échelle déduite, en points de l'image */
   async function decode(c, tell = () => {}, alive = () => true) {
-    const ocr = await loadEye(), W = c.width, H = c.height, g = grey(c), it = COTES.texts(g, W, H, ocr); let r, t = Date.now(); await pause();
-    while (!(r = it.next()).done) if (Date.now() - t > 120) { tell(r.value); await pause(); if (!alive()) return null; t = Date.now(); }
-    const texts = r.value, ink = TRACE.ink(g, W, H); let fit = COTES.scale(ink, W, H, texts);
+    const W = c.width, H = c.height, g = grey(c.bare || c); let texts = c.texts;
+    if (!texts) { const ocr = await loadEye(), it = COTES.texts(grey(c), W, H, ocr); let r, t = Date.now(); await pause(); while (!(r = it.next()).done) if (Date.now() - t > 120) { tell(r.value); await pause(); if (!alive()) return null; t = Date.now(); } texts = r.value; }
+    const ink = TRACE.ink(g, W, H); let fit = COTES.scale(ink, W, H, texts);
     /* pas de lignes de cotes : l'échelle vient des surfaces écrites, en relisant les pièces jusqu'à ce qu'elle se stabilise, puis des dimensions hors tout */
     if (!fit && texts.filter(z => z.p?.area || z.p?.pair).length > 1) { tell(null); await pause(); const k = Math.min(1, 1250 / Math.max(W, H)), [d, x] = canvas(Math.round(W * k), Math.round(H * k)); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, d.width, d.height); const g1 = grey(d), big = Math.max(d.width, d.height); let box;
       for (const m of [1200, 2200]) { let cm = m / big, f = null; for (let n = 0; n < 4; n++) { const R = TRACE.read(g1, d.width, d.height, cm), P = TRACE.rooms(R).map(P => P.map(p => p.map(v => v / cm / k))); f = COTES.scale(ink, W, H, texts, P.map(P => ({px2: M.area(P) * 1e4, has: (x, y) => M.inside([x, y], P)}))); await pause(); if (!alive()) return null; if (!f) break; const was = cm; cm = f.kx / k; if (Math.abs(cm / was - 1) < .02) { const r = TRACE.regions(R.L[0].m, R.w, R.h).L.filter(Boolean).sort((a, b) => b.n - a.n)[0]; f.box = {x: (r.x - R.pad) / k, y: (r.y - R.pad) / k, X: (r.X + 1 - R.pad) / k, Y: (r.Y + 1 - R.pad) / k}; break; } } if (f && !(fit?.n >= f.n)) fit = f; if (fit?.n > 2) break; }
@@ -3060,8 +3249,17 @@ const Scan = (() => {
     return {texts, fit, off: COTES.wipe(ink, W, H, texts, fit?.dims)};
   }
   /* zone : [x, y, largeur, hauteur] en parts de la page, dessinée à pleine finesse */
+  /* Un PDF de logiciel de dessin donne aussi, en plus de l'image : c.bare, le trait seul, sans les meubles ni les photos ; c.texts, ses textes exacts */
   async function page(doc, n, [zx, zy, zw, zh] = [0, 0, 1, 1]) {
-    const p = await doc.getPage(n), v = p.getViewport({scale: 1}), k = 2400 / Math.max(v.width * zw, v.height * zh), V = p.getViewport({scale: k, offsetX: -zx * v.width * k, offsetY: -zy * v.height * k}), [c, x] = canvas(Math.round(v.width * zw * k), Math.round(v.height * zh * k)); await p.render({canvasContext: x, viewport: V}).promise; return c;
+    const p = await doc.getPage(n), v = p.getViewport({scale: 1}), k = 2400 / Math.max(v.width * zw, v.height * zh), V = p.getViewport({scale: k, offsetX: -zx * v.width * k, offsetY: -zy * v.height * k}), [c, x] = canvas(Math.round(v.width * zw * k), Math.round(v.height * zh * k)); await p.render({canvasContext: x, viewport: V}).promise;
+    try {
+      const O = window.pdfjsLib.OPS, pics = new Set(); let lines = 0; for (const s of p._intentStates.values()) s.operatorList?.fnArray.forEach((f, i) => { if ([O.paintImageXObject, O.paintImageXObjectRepeat, O.paintImageMaskXObject, O.paintImageMaskXObjectRepeat].includes(f)) { const a = s.operatorList.argsArray[i][0]; pics.add(a?.data || a); } else if (f === O.constructPath) lines++; });
+      if (lines > 15) {
+        const T = COTES.typed((await p.getTextContent()).items, V.transform).filter(z => z.x > -z.w && z.y > -z.h && z.x < c.width && z.y < c.height); if (T.filter(z => z.p || z.name).length > 2) c.texts = T;
+        const [d, y] = canvas(c.width, c.height), get = p.objs.get; if (c.texts) y.fillText = y.strokeText = () => {}; const pen = y.stroke; y.stroke = function (...a) { if (!this.getLineDash().length) pen.apply(this, a); };      // les pointillés ne sont jamais des murs
+         p.objs.get = function (id, f) { return !f && pics.has(id) ? null : get.call(this, id, f); }; try { await p.render({canvasContext: y, viewport: V}).promise; c.bare = d; } finally { p.objs.get = get; }
+      }
+    } catch {} return c;
   }
   async function shot(f) {                                        // image, ramenée à 2 400 points au plus
     const i = await picture(await dataURL(f)), k = Math.min(1, 2400 / Math.max(i.naturalWidth, i.naturalHeight)), [c, x] = canvas(Math.max(1, Math.round(i.naturalWidth * k)), Math.max(1, Math.round(i.naturalHeight * k))); x.drawImage(i, 0, 0, c.width, c.height); return c;
@@ -3073,7 +3271,7 @@ const Scan = (() => {
       if (!isPdf) { const c = await shot(f); if (id === job) crop({c, photo: true, q: sheet(c)}); return; }
       let lib; try { lib = await loadPdf(); } catch { throw Error('Le lecteur de PDF n’a pas pu se charger. Faites une capture d’écran du plan et importez l’image.'); }
       let doc; try { doc = await lib.getDocument({data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false, disableFontFace: false}).promise; } catch (e) { throw Error(e?.name === 'PasswordException' ? 'Ce PDF est protégé par un mot de passe.' : 'Ce PDF est illisible.'); }
-      const c = await page(doc, 1); if (id === job) crop({c, doc, n: 1});
+      const c = await page(doc, 1); if (id === job) crop({c, doc, n: 1, q: frame(c)});
     } catch (e) { if (id !== job) return; UI.close(); App.toast(/^(Le lecteur|Ce PDF)/.test(e?.message) ? e.message : /heic|heif/i.test(f.name + f.type) ? 'Ce navigateur ne lit pas les photos HEIC : convertissez-la en JPEG, ou faites une capture d’écran.' : 'Cette image n’a pas pu être lue.'); }
   }
 
@@ -3103,6 +3301,11 @@ const Scan = (() => {
     const mid = [0, 1].map(i => P.reduce((s, p) => s + p[i], 0) / 4); let out = 0, dark = 0; P.forEach((p, i) => { const q = P[(i + 1) % 4]; for (let t = .1; t < .95; t += .05) { const X = p[0] + (q[0] - p[0]) * t, Y = p[1] + (q[1] - p[1]) * t, l = Math.hypot(X - mid[0], Y - mid[1]), u = Math.round(X + (X - mid[0]) / l * 5), v = Math.round(Y + (Y - mid[1]) / l * 5); if (u < 0 || v < 0 || u >= w || v >= h) continue; out++; if (!m[v * w + u]) dark++; } }); if (!out || dark < out * .85) return null;
     const Q = P.map(p => [p[0] / k, p[1] / k].map((v, i) => M.clamp(v, 0, i ? c.height : c.width))), flat = Q.every((p, i) => Math.abs(p[0] - Q[[3, 2, 1, 0][i]][0]) < 3 / k && Math.abs(p[1] - Q[[1, 0, 3, 2][i]][1]) < 3 / k), e = 1.2 / k; if (flat) { const [a, b, C, D] = [Math.min(Q[0][0], Q[3][0]), Math.min(Q[0][1], Q[1][1]), Math.max(Q[1][0], Q[2][0]), Math.max(Q[2][1], Q[3][1])].map((v, i) => i < 2 ? (v > e ? v + e : 0) : (v < (i > 2 ? c.height : c.width) - e ? v - e : i > 2 ? c.height : c.width)); return [[a, b], [C, b], [C, D], [a, D]]; } return TRACE.quadOk(Q, c.width, c.height) ? Q : null;
   }
+  /* Page de PDF : ce qui est dessiné, avec une marge */
+  function frame(c) {
+    const k = Math.min(1, 700 / Math.max(c.width, c.height)), [d, x] = canvas(Math.max(8, Math.round(c.width * k)), Math.max(8, Math.round(c.height * k))), w = d.width, h = d.height; x.drawImage(c, 0, 0, w, h); const g = grey(d); let a = w, b = h, A = 0, B = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y * w + x] < 225) { if (x < a) a = x; if (x > A) A = x; if (y < b) b = y; if (y > B) B = y; }
+    const m = Math.max(w, h) * .015; a = Math.max(0, a - m) / k; b = Math.max(0, b - m) / k; A = Math.min(c.width, (A + 1 + m) / k); B = Math.min(c.height, (B + 1 + m) / k); return A - a < c.width * .15 || B - b < c.height * .1 || (A - a) * (B - b) > c.width * c.height * .9 ? null : [[a, b], [A, b], [A, B], [a, B]].map(p => p.map(Math.round));
+  }
   /* ---------- étape 1 : cadrer et redresser ---------- */
   function crop(o) {
     const {c} = o, W = c.width, H = c.height; o.q ??= [[0, 0], [W, 0], [W, H], [0, H]]; const Q = o.q, full = () => Q.every((p, i) => p[0] === [0, W, W, 0][i] && p[1] === [0, 0, H, H][i]);
@@ -3110,14 +3313,15 @@ const Scan = (() => {
       <div class="acts wrap">${o.doc?.numPages > 1 ? `<label class="pg">Page<select id="pg">${Array.from({length: Math.min(o.doc.numPages, 300)}, (_, i) => `<option${i + 1 === o.n ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}<button class="btn" id="tr">Tourner</button><span class="sp"></span><button class="btn" id="dno">Annuler</button><button class="btn pri" id="dok">Continuer</button></div>`);
     const err = $('dlg').querySelector('.err'), ok = () => full() || TRACE.quadOk(Q, W, H);
     board($('bd'), c, Q, u => `<path d="M0 0H${W}V${H}H0ZM${Q.map(p => p.join(' ')).join('L')}Z" class="veil"/><path d="M${Q.map(p => p.join(' ')).join('L')}Z" class="quad" stroke-width="${2 * u}"/>`, () => { err.textContent = ok() ? '' : 'Les coins se croisent ou sont trop proches.'; });
-    if ($('pg')) $('pg').onchange = async e => { const id = ++job, n = +e.target.value; try { const d = await page(o.doc, n); if (id === job) crop({...o, c: d, n, q: null, turned: false}); } catch { err.textContent = 'Cette page n’a pas pu être affichée.'; } };
-    $('tr').onclick = () => { const [d, x] = canvas(H, W); x.translate(H, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); crop({...o, c: d, turned: true, q: full() ? null : [3, 0, 1, 2].map(i => [H - Q[i][1], Q[i][0]])}); };
+    if ($('pg')) $('pg').onchange = async e => { const id = ++job, n = +e.target.value; try { const d = await page(o.doc, n); if (id === job) crop({...o, c: d, n, q: frame(d), turned: false}); } catch { err.textContent = 'Cette page n’a pas pu être affichée.'; } };
+    $('tr').onclick = () => { const [d, x] = canvas(H, W); x.translate(H, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); if (c.bare) { const [e, y] = canvas(H, W); y.translate(H, 0); y.rotate(Math.PI / 2); y.drawImage(c.bare, 0, 0); d.bare = e; } if (c.texts) d.texts = c.texts.map(z => ({...z, x: H - z.y - z.h, y: z.x, w: z.h, h: z.w, v: 1 - z.v})); crop({...o, c: d, turned: true, q: full() ? null : [3, 0, 1, 2].map(i => [H - Q[i][1], Q[i][0]])}); };
     $('dno').onclick = stop; $('dok').onclick = async () => {
       if (!ok()) return; let d = c; if (!full()) {
         $('dok').disabled = true; $('dok').textContent = 'Redressement…'; await pause(); const box = !o.photo && Q.every((p, i) => Math.abs(p[0] - Q[[3, 2, 1, 0][i]][0]) < 4 && Math.abs(p[1] - Q[[1, 0, 3, 2][i]][1]) < 4), [w, h] = box ? [Math.round(Q[1][0] - Q[0][0]), Math.round(Q[3][1] - Q[0][1])] : TRACE.warpSize(Q, W, H);
         if (box && o.doc && !o.turned) { try { d = await page(o.doc, o.n, [Q[0][0] / W, Q[0][1] / H, w / W, h / H]); } catch {} }
         else {
-        const out = TRACE.warp(c.getContext('2d').getImageData(0, 0, W, H).data, W, H, Q, w, h); let x; [d, x] = canvas(w, h); x.putImageData(new ImageData(out, w, h), 0, 0); }
+        const flat = c => { const out = TRACE.warp(c.getContext('2d').getImageData(0, 0, W, H).data, W, H, Q, w, h), [d, x] = canvas(w, h); x.putImageData(new ImageData(out, w, h), 0, 0); return d; }; d = flat(c); if (c.bare) d.bare = flat(c.bare);
+        if (c.texts && box) { const X = w / (Q[1][0] - Q[0][0]), Y = h / (Q[3][1] - Q[0][1]); d.texts = c.texts.map(z => ({...z, x: (z.x - Q[0][0]) * X, y: (z.y - Q[0][1]) * Y, w: z.w * X, h: z.h * Y, t: z.t * Y})).filter(z => z.x > -z.w && z.y > -z.h && z.x < w && z.y < h); } }
       }
       measure({c: d, back: () => crop(o)});
     };
@@ -3163,10 +3367,10 @@ const Scan = (() => {
   }
   const stop = () => { job++; UI.close(); };
   async function place(c, W, H, here, r) {
-    const id = M.uid(), url = c.toDataURL('image/jpeg', .82), kept = await App.images.put(id, url);
+    const id = M.uid(), url = c.toDataURL('image/jpeg', .82), kept = await App.images.put(id, url), bare = c.bare && M.uid(); if (bare) await App.images.put(bare, c.bare.toDataURL('image/png'));
     if (!here) { const st = M.blank('Mon plan'); if (!App.open(st)) return; }
     const st = App.st; let x = 0, y = 0; if (st.rooms.length) { const p = st.rooms.flatMap(r => r.pts), a = [0, 1].map(i => (Math.min(...p.map(q => q[i])) + Math.max(...p.map(q => q[i]))) / 2); x = a[0] - W / 2; y = a[1] - H / 2; }
-    if (r) seen = {id, w: c.width, h: c.height, ...r}; st.bg = {id, x: M.r2(x), y: M.r2(y), W: M.r2(W), H: M.r2(H), o: .8}; document.querySelector('nav [data-tab=plan]').click(); App.select(null); shown = true; App.commit(); Plan.fit();
+    if (r) seen = {id, w: c.width, h: c.height, ...r}; st.bg = {id, x: M.r2(x), y: M.r2(y), W: M.r2(W), H: M.r2(H), o: .8, ...bare && {c: bare}}; document.querySelector('nav [data-tab=plan]').click(); App.select(null); shown = true; App.commit(); Plan.fit();
     if (!kept) App.toast('L’image n’a pas pu être enregistrée dans ce navigateur : elle disparaîtra à la fermeture. Tracez vos pièces maintenant.'); return true;
   }
 
@@ -3188,13 +3392,22 @@ const Scan = (() => {
     const X = b.W / seen.w, Y = b.H / seen.h, f = seen.fit, ok = f && Math.abs(f.kx / X - 1) < .04 && Math.abs(f.ky / Y - 1) < .04;
     return {texts: seen.texts.map(z => ({...z, at: [b.x + (z.x + z.w / 2) * X, b.y + (z.y + z.h / 2) * Y]})), used: ok ? (f.dims || f.used).map(c => { const [o, k] = c.v ? [b.y, Y] : [b.x, X]; return {v: c.v, a: o + c.a * k, b: o + c.b * k, cm: c.cm}; }) : []};
   }
+  /* Accord d'une lecture avec ce qui est écrit : un nom par pièce, surface tracée proche de la surface écrite */
+  const marks = (I, b) => ({names: (I?.texts || []).filter(z => z.name && z.c > 40).map(z => [z.at[0] - b.x, z.at[1] - b.y]), areas: (I?.texts || []).filter(z => z.p?.area > .5 && z.c > 40).map(z => [z.at[0] - b.x, z.at[1] - b.y, z.p.area])});
+  const match = (P, {names, areas}) => (names.length > 1 ? COTES.score(P, names, M.inside) : 0) + (areas.length > 1 ? areas.reduce((s, a) => { const r = P.find(q => M.inside(a, q)), e = r && Math.abs(M.area(r) / a[2] - 1); return s + (r ? e < .06 ? 1 : e < .12 ? .8 : e < .3 ? .2 : -.2 : 0); }, 0) : 0);
+  /* écart moyen aux surfaces écrites : départage deux lectures aussi bonnes */
+  const wide = (P, {areas}) => areas.length ? areas.reduce((s, a) => { const r = P.find(q => M.inside(a, q)); return s + (r ? Math.min(.5, Math.abs(M.area(r) / a[2] - 1)) : .5); }, 0) / areas.length : 0;
   async function reading() {
-    const b = App.st.bg, key = [b.id, b.W, b.H].join(); if (memo?.key === key) return memo.R; const src = await App.images.get(b.id); if (!src) return null; const i = await picture(src);
-    const cm = Math.max(.9, Math.max(b.W, b.H) / 1250), w = Math.max(8, Math.round(b.W / cm)), h = Math.max(8, Math.round(b.H / cm)), [c, x] = canvas(w, h); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h);
+    const b = App.st.bg, key = [b.id, b.W, b.H].join(); if (memo?.key === key) return memo.R; const src = await App.images.get(b.id); if (!src) return null; const full = await picture(src), lone = b.c && await App.images.get(b.c), bare = lone && await picture(lone).catch(() => null);
+    const cm = Math.max(.9, Math.max(b.W, b.H) / 1250), w = Math.max(8, Math.round(b.W / cm)), h = Math.max(8, Math.round(b.H / cm)), small = i => { const [c, x] = canvas(w, h); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h); return c; };
     /* sans les cotes et les textes ; plusieurs lectures si les pièces ne correspondent pas aux noms écrits */
-    const I = await notes(), at = I ? I.texts.filter(z => z.name && z.c > 40).map(z => [z.at[0] - b.x, z.at[1] - b.y]) : [], O = seen?.off, view = L => { if (!L.length) return c; const [f, y] = canvas(i.naturalWidth, i.naturalHeight); y.drawImage(i, 0, 0); const px = y.getImageData(0, 0, f.width, f.height).data, lum = (u, v) => { u = M.clamp(Math.round(u), 0, f.width - 1); v = M.clamp(Math.round(v), 0, f.height - 1); const k = (v * f.width + u) * 4; return [px[k] + px[k + 1] + px[k + 2], `rgb(${px[k]},${px[k + 1]},${px[k + 2]})`]; };
+    const K = marks(await notes(), b), most = (K.names.length > 1 ? K.names.length : 0) + (K.areas.length > 1 ? K.areas.length : 0), O = seen?.off, view = (i, L) => { if (!L.length) return small(i); const [f, y] = canvas(i.naturalWidth, i.naturalHeight); y.drawImage(i, 0, 0); const px = y.getImageData(0, 0, f.width, f.height).data, lum = (u, v) => { u = M.clamp(Math.round(u), 0, f.width - 1); v = M.clamp(Math.round(v), 0, f.height - 1); const k = (v * f.width + u) * 4; return [px[k] + px[k + 1] + px[k + 2], `rgb(${px[k]},${px[k + 1]},${px[k + 2]})`]; };
       for (const [X, Y, A, B] of L) { y.fillStyle = [0, .25, .5, .75, 1].flatMap(q => [[X + A * q, Y - 2], [X + A * q, Y + B + 1], [X - 2, Y + B * q], [X + A + 1, Y + B * q]]).map(p => lum(...p)).sort((p, q) => q[0] - p[0])[0][1]; y.fillRect(X, Y, A, B); } const [e, z] = canvas(w, h); z.imageSmoothingQuality = 'high'; z.drawImage(f, 0, 0, w, h); return e; };
-    let best = null; for (const L of O?.T.length + O?.D.length ? [[...O.T, ...O.D], ...O.D.length ? [O.T] : [], []] : [[]]) { const R = TRACE.read(grey(view(L)), w, h, cm), P = TRACE.rooms(R).filter(P => M.area(P) >= 1), s = at.length > 1 ? COTES.score(P, at, M.inside) : 0; if (!best || s > best.s) best = {R, s}; if (at.length < 2 || s >= at.length * .85) break; await pause(); }
+    let best = null; read: for (const i of bare ? [bare, full] : [full]) for (const L of i === bare && O?.D.length ? [O.D, []] : i !== bare && O?.T.length + O?.D.length ? [[...O.T, ...O.D], ...O.D.length ? [O.T] : [], []] : [[]]) {
+      const pic = view(i, L), tidy = i === bare ? null : TRACE.clear(pic.getContext('2d').getImageData(0, 0, w, h).data, w, h, cm), G = [grey(pic)]; if (tidy) tidy.part < .4 ? G.unshift(tidy) : G.push(tidy);
+      for (const g of G) { const R = TRACE.read(g, w, h, cm, i === bare); best ??= {R, s: 0, n: 0};
+      /* la façon de voir les murs qui s'accorde le mieux avec les surfaces et les noms écrits */
+      const order = R.exact ? R.L.slice().sort((a, b) => b.i - a.i) : R.L; for (const l of most ? order : [R.L[0]]) { const V = {...R, L: [l, ...R.L.filter(k => k !== l)]}, P = TRACE.rooms(V).filter(P => M.area(P) >= .8), s = (most ? match(P, K) : 0) - (R.exact ? 2 * wide(P, K) + P.reduce((s, p) => s + p.length, 0) * .005 : l === order[0] ? 0 : .3); if (P.length && (!best.n || s > best.s)) best = {R: V, s, n: P.length}; } if (best.n && best.s >= most * (R.exact || g === tidy ? .75 : .85)) break read; await pause(); } }
     memo = {key, R: best.R}; return best.R;
   }
   const busy = async f => { const p = document.body; if (p.classList.contains('wait')) return; p.classList.add('wait'); App.toast('Lecture du plan…'); await pause(); try { return await f(); } catch { App.toast('Le plan n’a pas pu être lu. Tracez les pièces à la main par-dessus.'); } finally { p.classList.remove('wait'); } };
@@ -3204,19 +3417,41 @@ const Scan = (() => {
     Q.forEach((a, i) => { const j = (i + 1) % Q.length, c = Q[j]; for (const k of [0, 1]) { if (a[k] !== c[k]) continue; const lo = Math.min(a[1 - k], c[1 - k]), hi = Math.max(a[1 - k], c[1 - k]); let v = Math.round(a[k]), d = 6; for (const r of rooms) r.pts.forEach((p, n) => { const q = r.pts[(n + 1) % r.pts.length]; if (p[k] !== q[k]) return; const near = Math.min(hi, Math.max(p[1 - k], q[1 - k])) - Math.max(lo, Math.min(p[1 - k], q[1 - k])) > -40; for (const o of near ? [0, M.T, -M.T] : [0]) if (Math.abs(p[k] + o - a[k]) < d) { d = Math.abs(p[k] + o - a[k]); v = p[k] + o; } }); out[i][k] = out[j][k] = v; } });
     const R = M.orient(out.map(p => p.map(Math.round))); return M.validRoom(R) ? R : (Q.length > 2 && M.validRoom(M.orient(Q.map(p => p.map(Math.round))))) ? M.orient(Q.map(p => p.map(Math.round))) : null;
   }
+  /* Deux pièces qui se chevauchent : leur mur commun a échappé à cette lecture, une autre l'a peut-être mieux vu */
+  function apart(L, R) {
+    const over = M.overlapArea; let alt;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      if (over(L[i], L[j]) < 200) continue; alt ??= R.L.slice(1).map(l => TRACE.rooms({...R, L: [l]})); const like = P => [P, ...alt.map(A => A.find(Q => M.inside(M.centroid(Q), P) && Math.abs(M.area(Q) / M.area(P) - 1) < .1)).filter(Boolean)];
+      let top = [L[i], L[j]], low = over(...top); for (const a of like(L[i])) for (const b of like(L[j])) { const v = over(a, b); if (v < low - 20) { low = v; top = [a, b]; } } [L[i], L[j]] = top;
+    }
+    return L;
+  }
   const taken = (P, rooms) => { const c = M.centroid(P); return rooms.some(r => M.inside(c, r.pts) || M.inside(M.centroid(r.pts), P)); };
   function create(L, I, R) {
     const st = App.st, N = []; let k = st.rooms.length + 1; N.off = [];
     const free = n => { if (!st.rooms.some(r => r.name === n)) return n; n = n.replace(/ \d+$/, ''); let i = 2; while (st.rooms.some(r => r.name === `${n} ${i}`)) i++; return `${n} ${i}`; }; const b = st.bg, said = P => (I?.texts || []).filter(z => z.p?.area > .5 && M.inside(z.at, P.map(p => [p[0] + b.x, p[1] + b.y]))).reduce((s, z) => s + z.p.area, 0), wrong = (P, a) => Math.abs(M.area(P) / a - 1);
     /* isolant exclu quand la surface écrite le confirme ; deux confirmations valent pour les pièces à la surface illisible */
     if (R) { const C = L.map(P => { const a = said(P), Q = TRACE.lining(R, P); return {P, Q, known: a && wrong(P, a) < .3, ok: a && Q !== P && wrong(Q, a) < wrong(P, a) * .6}; }), all = C.filter(c => c.ok).length > 1; L = C.map(c => c.ok || all && !c.known ? c.Q : c.P); }
-    for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { let pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; if (I?.used.length) { const s = COTES.snap(pts, I.used); if (s.n && M.validRoom(s.pts)) pts = s.pts; }
+    for (const P of L.sort((a, b) => M.area(b) - M.area(a))) { let pts = fit(P, st.rooms); if (!pts || taken(pts, st.rooms)) continue; if (I?.used.length) { const s = COTES.snap(pts, I.used, R?.exact ? 3 : 9); if (s.n && M.validRoom(s.pts)) pts = s.pts; }
       const Z = (I?.texts || []).filter(z => M.inside(z.at, pts)), t = COTES.label(Z), m = Z.filter(z => z.p?.area > .5); while (st.rooms.some(r => r.name === `Pièce ${k}`)) k++; const r = M.newRoom(t ? free(t.name) : `Pièce ${k}`, t ? t.type : 'Autre', pts); st.rooms.push(r); N.push(r); if (m.length && Math.abs(M.area(pts) / m.reduce((s, z) => s + z.p.area, 0) - 1) > .08) N.off.push(`${r.name} (${nb(m.reduce((s, z) => s + z.p.area, 0), 1)} m² écrits, ${nb(M.area(pts), 1)} tracés)`); } return N;
   }
+  /* Portes et fenêtres vues dans les murs des pièces N : modèle le plus proche de la bibliothèque, à la largeur du plan */
+  const PICK = {door: w => w < 78 ? 'porte73' : 'porte', entry: () => 'entree', window: w => w < 80 ? 'fenetre60' : 'fenetre', bay: () => 'baie', gap: () => 'passage'};
+  function pierce(N, R) {
+    const st = App.st, b = st.bg, D = [], ids = new Set(N.map(r => r.id)); if (!N.length) return D;
+    const L = TRACE.openings(R, st.rooms.map(r => r.pts.map(p => [p[0] - b.x, p[1] - b.y])));
+    if (L.ext) st.ext = M.clamp(Math.round(L.ext), M.T, 50); const F = L.filter(f => ids.has(st.rooms[f.room].id)).sort((a, b) => b.s - a.s);
+    for (const f of F) {
+      const r = st.rooms[f.room], src = CAT.openings.find(p => p.id === PICK[f.k](f.w)); if (!src) continue; const len = M.edge(r, f.edge).len, w = Math.min(Math.round(f.w), Math.floor(len)), t = M.clamp(Math.round(f.t), 0, len - w), q = M.freeT(st, r, f.edge, w, t); if (q == null || Math.abs(q - t) > 6) continue;
+      const o = M.newOpening({...src, w}, r.id, f.edge, q); o.p.h = Math.min(o.p.h, r.h - o.p.z); if (f.flip) o.flip = 1; if (f.out) o.out = 1; o.owned = true; st.openings.push(o); D.push(f);
+    }
+    return D;
+  }
+  const said = D => { const n = k => D.filter(f => k.includes(f.k)).length, s = (n, w) => n ? [`${n} ${w}${n > 1 ? 's' : ''}`] : [], L = [...s(n(['door', 'entry']), 'porte'), ...s(n(['gap']), 'passage'), ...s(n(['window', 'bay']), 'fenêtre')]; return L.length > 1 ? L.slice(0, -1).join(', ') + ' et ' + L.at(-1) : L[0] || ''; };
   const all = () => busy(async () => {
-    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = TRACE.rooms(R).filter(P => M.area(P) >= 1), N = create(L, await notes(), R);
+    const st = App.st, R = await reading(); if (st !== App.st || !st.bg) return; if (!R) return lost(); const L = apart(TRACE.rooms(R).filter(P => M.area(P) >= .8), R), N = create(L, await notes(), R), D = pierce(N, R);
     if (!N.length) return App.toast(st.rooms.length && L.length ? 'Toutes les pièces reconnues sont déjà tracées.' : 'Aucune pièce fermée reconnue. Vérifiez l’échelle, essayez « Toucher une pièce », ou tracez-les avec « Forme libre ».');
-    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}. ${N.off.length ? `À vérifier : ${N.off.slice(0, 3).join(', ')}.` : 'Comparez avec l’image, puis touchez « Meubler » en haut.'}`, {undo: true});
+    if (small.matches) shown = false; App.select(null); App.commit(); if (small.matches) Plan.fit(); App.toast(`${N.length} pièce${N.length > 1 ? 's' : ''} créée${N.length > 1 ? 's' : ''}${D.length ? ', ' + said(D) : ''}. ${N.off.length ? `À vérifier : ${N.off.slice(0, 3).join(', ')}.` : 'Comparez avec l’image, puis touchez « Meubler » en haut.'}`, {undo: true});
   });
   const tap = p => busy(async () => {
     const st = App.st, b = st.bg, R = await reading(); if (st !== App.st || !b) return; if (!R) return lost(); const x = (p[0] - b.x) / R.cm, y = (p[1] - b.y) / R.cm, P = TRACE.roomAt(R, x, y); if (!P) return App.toast('Pas de pièce fermée à cet endroit. Tracez-la avec « Pièce » ou « Forme libre ».');

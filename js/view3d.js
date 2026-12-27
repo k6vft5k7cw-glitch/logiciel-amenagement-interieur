@@ -1,7 +1,7 @@
 /* Vue 3D (three.js, chargé à la première ouverture). Plan (x, y) en cm → scène (x, z) en m. */
 const View3D = (() => {
   const box = document.getElementById('view3d'); let ready, ren, scene, cam, world, sun, active = false, dirty = true, need = true, top = false;
-  const O = {az: .5, pol: .82, r: 12, t: [3, 0, 3]}, walls = [], leaves = new Map(), nodes = new Map();
+  const O = {az: .5, pol: .82, r: 12, t: [3, 0, 3]}, walls = [], blocks = [], leaves = new Map(), nodes = new Map();
   const place = (G, it) => { G.position.set(it.x / 100, it.z / 100, it.y / 100); G.rotation.y = -M.rad(it.r); };
 
   const {mesh, std, floorMat} = Kit;
@@ -34,11 +34,19 @@ const View3D = (() => {
   function build() {
     if (walk && !App.st.rooms.some(r => M.inside([walk.p[0] * 100, walk.p[1] * 100], r.pts)) && !free(...walk.p)) quit();
     if (world) { scene.remove(world); Kit.clean(world); }
-    world = new THREE.Group(); walls.length = 0; leaves.clear(); nodes.clear(); const st = App.st;
+    world = new THREE.Group(); walls.length = blocks.length = 0; leaves.clear(); nodes.clear(); const st = App.st;
     for (const r of st.rooms) {
       const f = mesh(new THREE.ShapeGeometry(new THREE.Shape(r.pts.map(p => new THREE.Vector2(p[0] / 100, p[1] / 100)))), floorMat(M.finish(r.floor, st)), 0, 0, 0, false); f.rotation.x = Math.PI / 2; f.userData.room = r.id; world.add(f); if (walk) { const p = f.clone(); p.userData = {}; p.material = std(M.finish(r.ceil, st)?.col || '#f7f5f3', {roughness: .95, side: THREE.DoubleSide, emissive: M.finish(r.ceil, st)?.col || '#f7f5f3', emissiveIntensity: evening ? .04 : .55}); p.position.y = r.h / 100; p.castShadow = false; p.receiveShadow = false; world.add(p); }
       M.edges(r).forEach(e => world.add(wallGroup(st, r, e)));
     }
+    /* murs épais : le plein entre deux pièces, visible avec l'un des murs qui le bordent */
+    const {mass, holes} = M.infill(st), stone = std('#f5f1f1', {roughness: .9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2}), over = (a, b, c, d) => Math.min(b, d) - Math.max(a, c);
+    const block = ([x, y, w, d], y0, y1) => {
+      const K = walls.map(q => { const {a, b, n} = q.e, v = Math.abs(n[0]) > .5 ? 0 : 1, f = a[v], l = over(Math.min(a[1 - v], b[1 - v]), Math.max(a[1 - v], b[1 - v]), v ? x : y, v ? x + w : y + d), lo = v ? y : x, hi = lo + (v ? d : w); return {q, l, on: Math.abs(f - (n[v] > 0 ? hi : lo)) < 3}; }).filter(k => k.on && k.l > -14); if (y1 - y0 < .01) return;
+      const near = K.filter(k => k.l > Math.min(20, .5 * Math.max(w, d))), r = K.length ? Math.min(...K.map(k => App.st.rooms.find(z => z.id === k.q.room).h)) / 100 : 2.5, top = Math.min(y1, r) - .002; if (top <= y0) return;
+      const q = mesh(new THREE.BoxGeometry(w / 100, top - y0, d / 100), stone, (x + w / 2) / 100, (top + y0) / 2, (y + d / 2) / 100); world.add(q); blocks.push({G: q, B: (near.length ? near : K).map(k => k.q)});
+    };
+    for (const m of mass) block(m, 0, 99); for (const {r, o} of holes) { block(r, 0, o.p.z / 100); block(r, (o.p.z + o.p.h) / 100, 99); }
     for (const it of st.items) { const g = Kit.furniture(it, (M.roomAt(st, it.x, it.y)?.h || 250) / 100); place(g, it); nodes.set(it.id, g); world.add(g); hung(g, it); }
     mood(); bulbs(); scene.add(world); dirty = false; last = ''; const b = box3(), R = Math.max(4, Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 + 2);
     sun.target.position.set((b[0] + b[2]) / 2, 0, (b[1] + b[3]) / 2); sun.position.copy(sun.target.position).add(new THREE.Vector3(-7, 15, 8)); Object.assign(sun.shadow.camera, {left: -R, right: R, top: R, bottom: -R, near: 1, far: 40}); sun.shadow.camera.updateProjectionMatrix(); outline();
@@ -76,9 +84,9 @@ const View3D = (() => {
 
   const hides = w => { const r = App.st.rooms.find(q => q.id === w.room); if (!r) return false; const L = w.e.len / 100, u = w.e.u, n = w.n, q = r.pts; w.back ??= (() => { const S = [], X = q.map(p => p[0]), Y = q.map(p => p[1]); for (let x = Math.min(...X) + 20; x < Math.max(...X); x += 40) for (let y = Math.min(...Y) + 20; y < Math.max(...Y); y += 40) if (M.inside([x, y], q) && (x / 100 - w.p[0]) * n[0] + (y / 100 - w.p[1]) * n[1] < -.1) S.push([x / 100, y / 100]); return S; })(); if (!w.back.length) return false; const C = cam.position, H = r.h / 100, dc = (C.x - w.p[0]) * n[0] + (C.z - w.p[1]) * n[1]; let k = 0; for (const [x, z] of w.back) { const ds = (x - w.p[0]) * n[0] + (z - w.p[1]) * n[1], t = dc / (dc - ds), X = C.x + (x - C.x) * t - w.p[0], Z = C.z + (z - C.z) * t - w.p[1], a = X * u[0] + Z * u[1], y = C.y * (1 - t); if (a > 0 && a < L && y > 0 && y < H) k++; } return k > 2; };
   function aim() {
-    if (walk) { cam.position.set(walk.p[0], EYE, walk.p[1]); cam.up.set(0, 1, 0); cam.rotation.set(walk.pit, walk.yaw, 0, 'YXZ'); cam.updateMatrixWorld(); for (const w of [...walls.map(w => w.G), ...[...leaves.values()].map(l => l.g)]) w.visible = true; for (const g of nodes.values()) g.visible = true; if (last !== 'walk') { last = 'walk'; ren.shadowMap.needsUpdate = true; } return; }
+    if (walk) { cam.position.set(walk.p[0], EYE, walk.p[1]); cam.up.set(0, 1, 0); cam.rotation.set(walk.pit, walk.yaw, 0, 'YXZ'); cam.updateMatrixWorld(); for (const w of [...walls.map(w => w.G), ...blocks.map(b => b.G), ...[...leaves.values()].map(l => l.g)]) w.visible = true; for (const g of nodes.values()) g.visible = true; if (last !== 'walk') { last = 'walk'; ren.shadowMap.needsUpdate = true; } return; }
     const pol = top ? .001 : O.pol, s = Math.sin(pol); cam.position.set(O.t[0] + O.r * s * Math.sin(O.az), O.t[1] + O.r * Math.cos(pol), O.t[2] + O.r * s * Math.cos(O.az)); cam.up.set(top ? -Math.sin(O.az) : 0, top ? 0 : 1, top ? -Math.cos(O.az) : 0); cam.lookAt(...O.t); cam.updateMatrixWorld();
-    let k = ''; for (const w of walls) { w.G.visible = top || (cam.position.x - w.p[0]) * w.n[0] + (cam.position.z - w.p[1]) * w.n[1] > 0 && !hides(w); k += +w.G.visible; } for (const l of leaves.values()) l.g.visible = l.walls.some(w => w.G.visible); for (const g of nodes.values()) g.visible = !g.userData.wall || g.userData.wall.G.visible;
+    let k = ''; for (const w of walls) { w.G.visible = top || (cam.position.x - w.p[0]) * w.n[0] + (cam.position.z - w.p[1]) * w.n[1] > 0 && !hides(w); k += +w.G.visible; } for (const b of blocks) b.G.visible = top || b.B.some(w => w.G.visible); for (const l of leaves.values()) l.g.visible = l.walls.some(w => w.G.visible); for (const g of nodes.values()) g.visible = !g.userData.wall || g.userData.wall.G.visible;
     if (k !== last) { last = k; ren.shadowMap.needsUpdate = true; }
   }
   /* Cadre l'ensemble du logement dans l'image */
