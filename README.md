@@ -19,6 +19,7 @@ Ouvrir `index.html` dans un navigateur, ou `npm start` puis http://localhost:808
 
 - **Plan** : pièces de toute forme (rectangle, L, T, U, pan coupé, tracé libre, angles ajoutés à la demande), murs et angles déplaçables, portes et fenêtres, outil « Diviser », cloisons libres, sélection multiple, copier-coller, cotes, mesure, aimantation aux murs et aux meubles, annulation.
 - **Plan existant** : photo (appareil du téléphone), image ou PDF, recadré et redressé. Les cotes, surfaces et noms écrits sont lus sur l'appareil (Tesseract) : l'échelle s'en déduit, sinon une mesure suffit. Les pièces fermées sont reconnues, nommées et ajustées aux cotes, toutes ensemble ou une par une, puis se corrigent comme les autres. Portes et fenêtres restent à placer.
+- **Meubler** : toutes les pièces d’un coup, ou une seule en la touchant.
 - **Contrôles** : chevauchements, meuble qui traverse un mur ou gêne une porte, hauteur sous plafond, pièces superposées, fenêtre masquée.
 - **Ameublement automatique** selon le type de pièce, sans doubler ce qui est déjà posé.
 - **3D** : volumes aux dimensions du plan, meubles déplaçables, visite à hauteur d'œil, ambiance jour ou soir.
